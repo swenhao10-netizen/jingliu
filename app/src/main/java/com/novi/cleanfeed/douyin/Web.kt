@@ -1,0 +1,140 @@
+package com.novi.cleanfeed.douyin
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.graphics.Bitmap
+import android.view.ViewGroup
+import android.webkit.CookieManager
+import android.webkit.JavascriptInterface
+import android.webkit.WebChromeClient
+import android.webkit.WebResourceRequest
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import android.widget.Toast
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import com.novi.cleanfeed.Nav
+import com.novi.cleanfeed.bili.BiliState
+import com.novi.cleanfeed.net.DESKTOP_UA
+import com.novi.cleanfeed.rules.Rules
+import com.novi.cleanfeed.ui.Accent
+import com.novi.cleanfeed.ui.Sub
+import com.novi.cleanfeed.zhihu.ZhihuState
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+
+/** 电脑版网页 + cf.js（压成手机布局、屏蔽词、抖音自动跳过）。 */
+@SuppressLint("SetJavaScriptEnabled")
+fun makeWeb(ctx: Context, site: String): WebView = WebView(ctx).apply {
+    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+    setBackgroundColor(android.graphics.Color.BLACK)
+    val s = settings
+    s.javaScriptEnabled = true
+    s.domStorageEnabled = true
+    s.databaseEnabled = true
+    s.mediaPlaybackRequiresUserGesture = false
+    s.userAgentString = DESKTOP_UA
+    s.useWideViewPort = true
+    s.loadWithOverviewMode = false
+    s.builtInZoomControls = true
+    s.displayZoomControls = false
+    CookieManager.getInstance().setAcceptThirdPartyCookies(this, true)
+    val js = ctx.assets.open("cf.js").bufferedReader().readText()
+    addJavascriptInterface(object {
+        @JavascriptInterface fun onBlocked(siteName: String, why: String, snippet: String) { Rules.record(site, why, snippet) }
+        @JavascriptInterface fun toast(msg: String) { post { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() } }
+    }, "CleanFeed")
+    fun inject(v: WebView) {
+        v.evaluateJavascript("window.__cf=${Rules.webConfigJson()};if(window.__cfReload){window.__cfReload();}else{$js}", null)
+    }
+    webViewClient = object : WebViewClient() {
+        override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
+            val u = req.url.toString()
+            return !(u.startsWith("http://") || u.startsWith("https://")) // 拦掉跳转 App 的 scheme
+        }
+        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { inject(view) }
+        override fun onPageFinished(view: WebView, url: String?) { inject(view); CookieManager.getInstance().flush() }
+    }
+    webChromeClient = object : WebChromeClient() {
+        override fun onProgressChanged(view: WebView, p: Int) { if (p >= 50) inject(view) }
+    }
+}
+
+object DouyinHolder {
+    var web: WebView? = null
+}
+
+@Composable
+fun DouyinPage() {
+    val ctx = LocalContext.current
+    val web = remember {
+        DouyinHolder.web ?: makeWeb(ctx.applicationContext, "抖音").also {
+            DouyinHolder.web = it
+            it.loadUrl("https://www.douyin.com/")
+        }
+    }
+    BackHandler(enabled = web.canGoBack()) { web.goBack() }
+    DisposableEffect(Unit) {
+        web.onResume()
+        onDispose { web.onPause() }
+    }
+    AndroidView(factory = { (web.parent as? ViewGroup)?.removeView(web); web }, modifier = Modifier.fillMaxSize())
+}
+
+private val LOGIN = listOf(
+    Triple("知乎", "https://www.zhihu.com/signin", "z_c0"),
+    Triple("B站", "https://passport.bilibili.com/login", "SESSDATA"),
+    Triple("抖音", "https://www.douyin.com/", "sessionid"),
+)
+
+/** 用网页登录一次，Cookie 跟接口共用。 */
+@Composable
+fun LoginPage(site: Int) {
+    val ctx = LocalContext.current
+    val (name, url, key) = LOGIN[site]
+    val web = remember { if (site == 2) DouyinHolder.web ?: makeWeb(ctx.applicationContext, name).also { DouyinHolder.web = it } else makeWeb(ctx, name) }
+    remember { web.loadUrl(url); 0 }
+    DisposableEffect(Unit) {
+        onDispose {
+            CookieManager.getInstance().flush()
+            if (site != 2) web.destroy()
+            // 登录后刷新对应列表
+            CoroutineScope(Dispatchers.Main).launch {
+                if (site == 0) { ZhihuState.rcmd.refresh(); ZhihuState.hot.refresh() }
+                if (site == 1) { BiliState.rcmd.refresh() }
+            }
+        }
+    }
+    Column(Modifier.fillMaxSize()) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("‹", fontSize = 28.sp, modifier = Modifier.clickable { Nav.back() }.padding(horizontal = 10.dp))
+            Text("登录$name", fontSize = 16.sp, modifier = Modifier.weight(1f))
+            Text("完成", color = Accent, fontSize = 15.sp, modifier = Modifier.clickable {
+                val ok = CookieManager.getInstance().getCookie(url)?.contains("$key=") == true
+                Toast.makeText(ctx, if (ok) "已登录$name" else "还没检测到登录", Toast.LENGTH_SHORT).show()
+                if (ok) Nav.back()
+            }.padding(horizontal = 14.dp))
+        }
+        Text("用手机号验证码或密码登录，扫码在同一台手机上用不了。登好点右上角“完成”。", color = Sub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
+        Box(Modifier.fillMaxSize()) {
+            AndroidView(factory = { (web.parent as? ViewGroup)?.removeView(web); web }, modifier = Modifier.fillMaxSize())
+        }
+    }
+}

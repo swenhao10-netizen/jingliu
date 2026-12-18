@@ -1,0 +1,112 @@
+package com.novi.cleanfeed
+
+import android.os.Bundle
+import android.webkit.CookieManager
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.novi.cleanfeed.bili.BiliHome
+import com.novi.cleanfeed.bili.BiliVideoScreen
+import com.novi.cleanfeed.bili.BVideo
+import com.novi.cleanfeed.douyin.DouyinPage
+import com.novi.cleanfeed.douyin.LoginPage
+import com.novi.cleanfeed.rules.Rules
+import com.novi.cleanfeed.ui.Accent
+import com.novi.cleanfeed.ui.AppTheme
+import com.novi.cleanfeed.ui.Bar
+import com.novi.cleanfeed.ui.Bg
+import com.novi.cleanfeed.ui.SettingsScreen
+import com.novi.cleanfeed.ui.Sub
+import com.novi.cleanfeed.zhihu.ZItem
+import com.novi.cleanfeed.zhihu.ZhihuAnswerScreen
+import com.novi.cleanfeed.zhihu.ZhihuHome
+import com.novi.cleanfeed.zhihu.ZhihuQuestionScreen
+
+sealed class Screen {
+    data class BiliVideo(val v: BVideo) : Screen()
+    data class ZQuestion(val item: ZItem) : Screen()
+    data class ZAnswer(val item: ZItem) : Screen()
+    data class Login(val site: Int) : Screen()
+}
+
+object Nav {
+    val stack = mutableStateListOf<Screen>()
+    fun go(s: Screen) { stack.add(s) }
+    fun back(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.lastIndex); true } else false
+}
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        Rules.init(this)
+        CookieManager.getInstance().setAcceptCookie(true)
+        setContent { AppTheme { Root() } }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        CookieManager.getInstance().flush()
+    }
+}
+
+private val TABS = listOf("知乎", "B站", "抖音", "设置")
+
+@Composable
+fun Root() {
+    var tab by rememberSaveable { mutableIntStateOf(Rules.prefs.getInt("lastTab", 1)) }
+    BackHandler(enabled = Nav.stack.isNotEmpty()) { Nav.back() }
+    Box(Modifier.fillMaxSize().background(Bg)) {
+        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+            Box(Modifier.weight(1f).fillMaxWidth()) {
+                when (tab) {
+                    0 -> ZhihuHome()
+                    1 -> BiliHome()
+                    2 -> DouyinPage()
+                    else -> SettingsScreen()
+                }
+            }
+            Row(Modifier.fillMaxWidth().background(Bar)) {
+                TABS.forEachIndexed { i, name ->
+                    Box(
+                        Modifier.weight(1f).clickable { tab = i; Rules.prefs.edit().putInt("lastTab", i).apply() }.padding(vertical = 14.dp),
+                        contentAlignment = Alignment.Center,
+                    ) { Text(name, color = if (i == tab) Accent else Sub, fontSize = 15.sp) }
+                }
+            }
+        }
+        // 二级页面盖在上面，返回键退出
+        Nav.stack.lastOrNull()?.let { s ->
+            Box(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
+                when (s) {
+                    is Screen.BiliVideo -> BiliVideoScreen(s.v)
+                    is Screen.ZQuestion -> ZhihuQuestionScreen(s.item)
+                    is Screen.ZAnswer -> ZhihuAnswerScreen(s.item)
+                    is Screen.Login -> LoginPage(s.site)
+                }
+            }
+        }
+    }
+}
