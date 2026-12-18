@@ -144,7 +144,7 @@ fun Root() {
             GlassBackdrop(Modifier.layerBackdrop(backdrop))
             androidx.compose.runtime.SideEffect { Theme.immersive = tab == 2 }
             // 不在抖音页时把抖音停掉、静音，回来再放
-            androidx.compose.runtime.LaunchedEffect(tab) { com.novi.cleanfeed.douyin.DouyinHolder.setActive(tab == 2) }
+            androidx.compose.runtime.LaunchedEffect(tab) { com.novi.cleanfeed.douyin.DouyinHolder.activate(tab == 2) }
             Column(Modifier.fillMaxSize().then(if (tab == 2) Modifier else Modifier.statusBarsPadding())) {
                 Box(Modifier.weight(1f).fillMaxWidth().then(if (tab == 2) Modifier.navigationBarsPadding().padding(bottom = com.novi.cleanfeed.ui.TAB_BAR_SPACE) else Modifier).nestedScroll(BarsScroll)) {
                     when (tab) {

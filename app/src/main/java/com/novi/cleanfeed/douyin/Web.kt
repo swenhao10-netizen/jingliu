@@ -104,8 +104,9 @@ object DouyinHolder {
     var web: WebView? = null
     var bounced = 0
 
-    var active = false
-    fun setActive(on: Boolean) {
+    @Volatile var active = false
+        private set
+    fun activate(on: Boolean) {
         active = on
         val w = web ?: return
         if (on) {
