@@ -48,6 +48,11 @@ import com.novi.cleanfeed.ui.AppTheme
 import com.novi.cleanfeed.ui.Bar
 import com.novi.cleanfeed.ui.Bg
 import com.novi.cleanfeed.ui.SettingsScreen
+import com.novi.cleanfeed.ui.SettingsPage
+import com.novi.cleanfeed.ui.Theme
+import com.novi.cleanfeed.ui.Bars
+import com.novi.cleanfeed.ui.BarsScroll
+import androidx.compose.ui.input.nestedscroll.nestedScroll
 import com.novi.cleanfeed.ui.Sub
 import com.novi.cleanfeed.ui.ZhihuBlue
 import com.novi.cleanfeed.ui.BiliPink
@@ -67,6 +72,7 @@ sealed class Screen {
     data class ZQuestion(val item: ZItem) : Screen()
     data class ZAnswer(val item: ZItem) : Screen()
     data class Login(val site: Int) : Screen()
+    data class Settings(val page: String) : Screen()
 }
 
 object Nav {
@@ -80,8 +86,20 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Rules.init(this)
+        Theme.load()
+        // 一打开就在后台预加载抖音，切过去不用等
+        if (Rules.prefs.getBoolean("dyPreload", true)) com.novi.cleanfeed.douyin.DouyinHolder.preload(applicationContext)
         CookieManager.getInstance().setAcceptCookie(true)
-        setContent { AppTheme { Root() } }
+        setContent {
+            Theme.systemDark = androidx.compose.foundation.isSystemInDarkTheme()
+            val dark = Theme.dark
+            androidx.compose.runtime.SideEffect {
+                val c = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
+                c.isAppearanceLightStatusBars = !dark
+                c.isAppearanceLightNavigationBars = !dark
+            }
+            AppTheme { Root() }
+        }
     }
 
     override fun onPause() {
@@ -92,7 +110,7 @@ class MainActivity : ComponentActivity() {
 
 private val TABS = listOf("知乎", "B站", "抖音", "设置")
 private val TAB_ICONS = listOf("知", "B", "抖", "⚙")
-private val TAB_COLORS = listOf(ZhihuBlue, BiliPink, DouyinRed, Accent)
+private val TAB_COLORS: List<androidx.compose.ui.graphics.Color> get() = listOf(ZhihuBlue, BiliPink, DouyinRed, Accent)
 
 @Composable
 fun Root() {
@@ -104,7 +122,7 @@ fun Root() {
             // 玻璃透过去看到的那层：渐变光斑背景
             GlassBackdrop(Modifier.layerBackdrop(backdrop))
             Column(Modifier.fillMaxSize().statusBarsPadding()) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = if (tab == 2) 84.dp else 0.dp)) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = if (tab == 2) 84.dp else 0.dp).nestedScroll(BarsScroll)) {
                     when (tab) {
                         0 -> ZhihuHome()
                         1 -> BiliHome()
@@ -116,10 +134,16 @@ fun Root() {
             // 液态玻璃胶囊底栏（知行同款），浮在内容上
             val selState = rememberUpdatedState(tab)
             val sel = remember { { selState.value } }
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
+            androidx.compose.animation.AnimatedVisibility(
+                visible = Bars.shown || tab >= 2,
+                enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
+                exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
+                modifier = Modifier.align(Alignment.BottomCenter),
+            ) {
+            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
                 LiquidBottomTabs(
                     selectedTabIndex = sel,
-                    onTabSelected = { tab = it; Rules.prefs.edit().putInt("lastTab", it).apply() },
+                    onTabSelected = { tab = it; Bars.visible = true; Rules.prefs.edit().putInt("lastTab", it).apply() },
                     backdrop = backdrop,
                     tabsCount = TABS.size,
                     accentColor = TAB_COLORS[tab],
@@ -133,6 +157,7 @@ fun Root() {
                     }
                 }
             }
+            }
             // 二级页面盖在上面，返回键退出
             Nav.stack.lastOrNull()?.let { s ->
                 Box(Modifier.fillMaxSize()) {
@@ -143,6 +168,7 @@ fun Root() {
                             is Screen.ZQuestion -> ZhihuQuestionScreen(s.item)
                             is Screen.ZAnswer -> ZhihuAnswerScreen(s.item)
                             is Screen.Login -> LoginPage(s.site)
+                    is Screen.Settings -> SettingsPage(s.page)
                         }
                     }
                 }

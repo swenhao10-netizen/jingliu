@@ -1,10 +1,14 @@
 package com.novi.cleanfeed.ui
 
+import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -12,6 +16,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import com.kyant.backdrop.backdrops.LayerBackdrop
 import com.kyant.backdrop.drawBackdrop
@@ -23,13 +29,13 @@ import com.kyant.backdrop.effects.vibrancy
 val LocalBackdrop = staticCompositionLocalOf<LayerBackdrop?> { null }
 
 /**
- * 真玻璃：模糊 + 透镜折射背后的渐变，再叠一层淡淡的底色。
+ * 真玻璃：模糊 + 透镜折射背后的背景，再叠一层淡淡的底色。
  * Android 12 以下没有模糊，库会自动退回半透明。
  */
 @Composable
 fun Modifier.glass(shape: Shape = RoundedCornerShape(16.dp), tint: Color? = null, blurDp: Float = 16f, lensDp: Float = 12f): Modifier {
     val backdrop = LocalBackdrop.current
-    val fill = tint ?: Color(0x4D1C1C24)
+    val fill = tint ?: if (Theme.dark) Color(0x4D1C1C24) else Color(0x80FFFFFF)
     if (backdrop == null) return this.clip(shape).background(Card)
     return this.drawBackdrop(
         backdrop = backdrop,
@@ -43,18 +49,32 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(16.dp), tint: Color? = null
     )
 }
 
-/** 玻璃背景：深色底 + 三团大色块（青、紫、粉），透过毛玻璃看是柔和的光斑。 */
+/** 背景：有自定义图就铺图（压一层暗/亮保证字清楚），没有就画主题色光斑。 */
 @Composable
 fun GlassBackdrop(modifier: Modifier = Modifier) {
-    Canvas(modifier.fillMaxSize()) {
-        drawRect(Color(0xFF0C0D12))
-        val w = size.width; val h = size.height
-        listOf(
-            Triple(Color(0x664FC3F7), Offset(w * 0.05f, h * 0.06f), w * 0.95f),
-            Triple(Color(0x667A5CFF), Offset(w * 1.0f, h * 0.42f), w * 0.85f),
-            Triple(Color(0x55FB7299), Offset(w * 0.25f, h * 0.98f), w * 0.95f),
-        ).forEach { (c, center, r) ->
-            drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), center = center, radius = r), radius = r, center = center)
+    val path = Theme.bgPath
+    val dark = Theme.dark
+    val bmp = remember(path) {
+        path?.let { runCatching { BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull() }
+    }
+    Box(modifier.fillMaxSize()) {
+        if (bmp != null) {
+            Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            Box(Modifier.fillMaxSize().background(if (dark) Color(0x80000000) else Color(0x59FFFFFF)))
+        } else {
+            val a = Theme.accent
+            Canvas(Modifier.fillMaxSize()) {
+                drawRect(if (dark) Color(0xFF0C0D12) else Color(0xFFF1F3F8))
+                val w = size.width; val h = size.height
+                val k = if (dark) 1f else 0.75f
+                listOf(
+                    Triple(a.copy(alpha = 0.42f * k), Offset(w * 0.05f, h * 0.06f), w * 0.95f),
+                    Triple(Color(0xFF7A5CFF).copy(alpha = 0.38f * k), Offset(w * 1.0f, h * 0.42f), w * 0.85f),
+                    Triple(Color(0xFFFB7299).copy(alpha = 0.33f * k), Offset(w * 0.25f, h * 0.98f), w * 0.95f),
+                ).forEach { (c, center, r) ->
+                    drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), center = center, radius = r), radius = r, center = center)
+                }
+            }
         }
     }
 }

@@ -66,14 +66,24 @@ fun makeWeb(ctx: Context, site: String): WebView = WebView(ctx).apply {
         @JavascriptInterface fun toast(msg: String) { post { Toast.makeText(ctx, msg, Toast.LENGTH_SHORT).show() } }
     }, "CleanFeed")
     fun inject(v: WebView) {
-        v.evaluateJavascript("window.__cf=${Rules.webConfigJson()};if(window.__cfReload){window.__cfReload();}else{$js}", null)
+        // 同一页面只注入一次完整脚本；之后只在设置变化时调用 __cfReload
+        v.evaluateJavascript("window.__cf=${Rules.webConfigJson()};if(!window.__cfLoaded){window.__cfLoaded=1;$js}", null)
+        if (site == "抖音" && Rules.prefs.getBoolean("dyUnmute", true)) v.evaluateJavascript(UNMUTE_JS, null)
     }
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
             val u = req.url.toString()
             return !(u.startsWith("http://") || u.startsWith("https://")) // 拦掉跳转 App 的 scheme
         }
-        override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { inject(view) }
+        // 拦掉统计、监控、日志上报，少跑很多请求
+        override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): android.webkit.WebResourceResponse? {
+            val h = req.url.host ?: return null
+            if (BLOCK_HOSTS.any { h == it || h.endsWith(".$it") } || BLOCK_PARTS.any { h.contains(it) }) {
+                return android.webkit.WebResourceResponse("text/plain", "utf-8", 204, "No Content", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+            }
+            return null
+        }
+        override fun onPageCommitVisible(view: WebView, url: String?) { inject(view) }
         override fun onPageFinished(view: WebView, url: String?) {
             inject(view); CookieManager.getInstance().flush()
             // 抖音首页会跳到“精选”，自动拉回“推荐”（刷视频那页），只拉两次防死循环
@@ -83,9 +93,8 @@ fun makeWeb(ctx: Context, site: String): WebView = WebView(ctx).apply {
             }
         }
     }
-    webChromeClient = object : WebChromeClient() {
-        override fun onProgressChanged(view: WebView, p: Int) { if (p >= 50) inject(view) }
-    }
+    webChromeClient = WebChromeClient()
+    s.cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
 }
 
 const val DOUYIN_HOME = "https://www.douyin.com/?recommend=1"
@@ -93,7 +102,23 @@ const val DOUYIN_HOME = "https://www.douyin.com/?recommend=1"
 object DouyinHolder {
     var web: WebView? = null
     var bounced = 0
+
+    fun preload(ctx: Context) {
+        if (web == null) web = makeWeb(ctx, "抖音").also { it.loadUrl(DOUYIN_HOME) }
+    }
 }
+
+private val BLOCK_HOSTS = listOf(
+    "mon.zijieapi.com", "mcs.zijieapi.com", "mon.snssdk.com", "mcs.snssdk.com", "log.snssdk.com",
+    "googletagmanager.com", "google-analytics.com",
+)
+private val BLOCK_PARTS = listOf("slardar", "apmplus", "-tracking.", "frontier-")
+
+/** 抖音默认静音：前 20 秒内发现静音就打开声音 */
+private const val UNMUTE_JS = "(function(){if(window.__cfUnmute)return;window.__cfUnmute=1;var n=0;var t=setInterval(function(){n++;" +
+    "document.querySelectorAll('video').forEach(function(v){if(v.muted){v.muted=false;if(v.volume===0)v.volume=1;}});" +
+    "var b=document.querySelector('.xgplayer-volume[data-state=\"mute\"],.xgplayer-volume.xgplayer-volume-muted');if(b){b.click();}" +
+    "if(n>20)clearInterval(t);},1000);})()"
 
 @Composable
 fun DouyinPage() {

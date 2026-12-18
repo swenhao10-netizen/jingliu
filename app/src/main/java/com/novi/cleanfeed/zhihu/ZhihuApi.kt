@@ -18,6 +18,9 @@ data class ZItem(
     val comments: Int,
 )
 
+data class ZContent(val html: String, val voted: Boolean, val voteup: Int, val comments: Int)
+data class ZCollection(val id: String, val title: String, val faved: Boolean)
+
 data class ZComment(val author: String, val content: String, val like: Int)
 
 class ZPage<T>(val items: List<T>, val next: String?)
@@ -33,10 +36,10 @@ object ZhihuApi {
 
     fun loggedIn() = Http.cookie("https://www.zhihu.com", "z_c0") != null
 
-    private fun headers(url: String): Map<String, String> {
+    private fun headers(url: String, body: String? = null): Map<String, String> {
         val dc0 = Http.cookie("https://www.zhihu.com", "d_c0")
         val path = "/" + url.substringAfter("//").substringAfter('/')
-        val src = listOfNotNull(ZSE93, path, dc0?.takeIf { it.isNotBlank() }).joinToString("+")
+        val src = listOfNotNull(ZSE93, path, dc0?.takeIf { it.isNotBlank() }, body?.takeIf { it.isNotEmpty() }).joinToString("+")
         val h = mutableMapOf(
             "User-Agent" to DESKTOP_UA,
             "Referer" to "https://www.zhihu.com/",
@@ -87,7 +90,10 @@ object ZhihuApi {
     }
 
     private fun filterItems(list: List<ZItem>): List<ZItem> = list.filter {
+        val minVote = Rules.prefs.getInt("zhMinVote", 0)
         val why = Rules.check(it.title, it.excerpt, it.author)
+            ?: if (Rules.prefs.getBoolean("zhHideArticle", false) && it.type == "article") "隐藏文章" else null
+            ?: if (minVote > 0 && it.type == "answer" && it.voteup in 0 until minVote) "赞同<$minVote" else null
         if (why != null) Rules.record("知乎", why, it.title)
         why == null
     }
@@ -122,13 +128,62 @@ object ZhihuApi {
         return parseFeedPage(get(url))
     }
 
-    /** 回答/文章正文 HTML */
-    suspend fun content(item: ZItem): String {
+    /** 回答/文章正文 HTML + 赞同状态 */
+    suspend fun content(item: ZItem): ZContent {
         val url = when (item.type) {
-            "article" -> "https://www.zhihu.com/api/v4/articles/${item.id}?include=content"
-            else -> "https://www.zhihu.com/api/v4/answers/${item.id}?include=content,voteup_count,comment_count"
+            "article" -> "https://www.zhihu.com/api/v4/articles/${item.id}?include=content,voteup_count,comment_count,voting"
+            else -> "https://www.zhihu.com/api/v4/answers/${item.id}?include=content,voteup_count,comment_count,relationship.voting"
         }
-        return get(url).optString("content")
+        val o = get(url)
+        val voting = o.optJSONObject("relationship")?.optInt("voting", 0) ?: o.optInt("voting", 0)
+        return ZContent(o.optString("content"), voting == 1, o.optInt("voteup_count", item.voteup), o.optInt("comment_count", item.comments))
+    }
+
+    private suspend fun write(method: String, url: String, body: String, type: String, mobile: Boolean = false): JSONObject {
+        if (!loggedIn()) throw RuntimeException("先在设置里登录知乎")
+        val h = if (mobile) mobileHeaders(url, body) else headers(url, body)
+        val o = Http.send(method, url, body, type, h)
+        o.optJSONObject("error")?.let { throw RuntimeException(it.optString("message", "操作失败")) }
+        return o
+    }
+
+    /** 赞同 / 取消赞同，返回最新赞同数 */
+    suspend fun vote(item: ZItem, up: Boolean): Int {
+        val o = if (item.type == "article") write("POST", "https://www.zhihu.com/api/v4/articles/${item.id}/voters", "{\"voting\":${if (up) 1 else 0}}", "application/json")
+        else write("POST", "https://www.zhihu.com/api/v4/answers/${item.id}/voters", "{\"type\":\"${if (up) "up" else "neutral"}\"}", "application/json")
+        return o.optInt("voteup_count", -1)
+    }
+
+    // 收藏走移动端接口（同 Zhihu++）
+    private const val ZSE93_API = "101_1_1.0"
+    private fun mobileHeaders(url: String, body: String? = null): Map<String, String> {
+        val h = mutableMapOf(
+            "User-Agent" to "com.zhihu.android/Futureve/11.12.0 Mozilla/5.0 (Linux; Android 15; Pixel 8 Build/AP2A.240905.003; wv) AppleWebKit/537.36 (KHTML, like Gecko) Version/4.0 Chrome/128.0.0.0 Mobile Safari/537.36",
+            "x-api-version" to "3.1.8", "x-app-version" to "11.12.0",
+            "x-app-za" to "OS=Android&Release=15&VersionName=11.12.0&VersionCode=41208&Product=com.zhihu.android&DeviceType=AndroidPhone",
+        )
+        val dc0 = Http.cookie("https://www.zhihu.com", "d_c0")
+        if (!dc0.isNullOrBlank()) {
+            val path = "/" + url.substringAfter("//").substringAfter('/')
+            val src = listOfNotNull(ZSE93_API, path, dc0, body?.takeIf { it.isNotEmpty() }).joinToString("+")
+            h["x-zse-93"] = ZSE93_API
+            h["x-zse-96"] = "2.0_" + ZseSigner.encryptZseV4(md5(src))
+        }
+        return h
+    }
+
+    suspend fun collections(item: ZItem): List<ZCollection> {
+        val type = if (item.type == "article") "article" else "answer"
+        val url = "https://api.zhihu.com/collections/contents/$type/${item.id}?limit=50"
+        val o = Http.getJson(url, mobileHeaders(url))
+        o.optJSONObject("error")?.let { throw RuntimeException(it.optString("message", "加载收藏夹失败")) }
+        val arr = o.optJSONArray("data") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.map { ZCollection(it.optString("id"), it.optString("title"), it.optBoolean("is_favorited")) }
+    }
+
+    suspend fun setCollection(item: ZItem, cid: String, add: Boolean) {
+        val type = if (item.type == "article") "article" else "answer"
+        write("PUT", "https://api.zhihu.com/collections/contents/$type/${item.id}", "${if (add) "add" else "remove"}_collections=$cid", "application/x-www-form-urlencoded", mobile = true)
     }
 
     suspend fun comments(item: ZItem, next: String?): ZPage<ZComment> {

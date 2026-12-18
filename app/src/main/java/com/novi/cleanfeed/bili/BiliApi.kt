@@ -6,6 +6,10 @@ import com.novi.cleanfeed.rules.Rules
 import org.json.JSONObject
 import java.net.URLEncoder
 import java.security.MessageDigest
+import java.io.ByteArrayOutputStream
+import java.util.zip.Inflater
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 data class BVideo(
     val bvid: String,
@@ -17,6 +21,7 @@ data class BVideo(
     val view: Long,
     val duration: Int,
     val desc: String = "",
+    val like: Long = -1,
 )
 
 data class BReply(val uname: String, val message: String, val like: Int, val avatar: String)
@@ -44,6 +49,8 @@ object BiliApi {
         mixinKey = k; mixinDay = day
         return k
     }
+
+    suspend fun signedUrl(base: String, params: Map<String, Any>): String = signed(base, params)
 
     private suspend fun signed(base: String, params: Map<String, Any>): String {
         val p = params.toMutableMap()
@@ -85,6 +92,7 @@ object BiliApi {
             view = stat?.optLong("view") ?: o.optLong("play"),
             duration = if (o.opt("duration") is String) parseDuration(o.optString("duration")) else o.optInt("duration"),
             desc = o.optString("desc", o.optString("description")),
+            like = stat?.optLong("like", -1) ?: o.optLong("like", -1),
         )
     }
 
@@ -92,10 +100,12 @@ object BiliApi {
     fun filter(list: List<BVideo>): List<BVideo> {
         val minDur = Rules.prefs.getInt("biliMinDur", 0)
         val minPlay = Rules.prefs.getInt("biliMinPlay", 0)
+        val minLike = Rules.prefs.getInt("biliMinLikePermille", 0)
         return list.filter { v ->
             val why = Rules.check(v.title, v.desc, v.owner)
                 ?: if (minDur > 0 && v.duration in 1 until minDur) "时长<${minDur}秒" else null
                 ?: if (minPlay > 0 && v.view in 0 until minPlay.toLong()) "播放<$minPlay" else null
+                ?: if (minLike > 0 && v.view > 1000 && v.like >= 0 && v.like * 1000 < v.view * minLike) "点赞率低" else null
             if (why != null) Rules.record("B站", why, v.title)
             why == null
         }
@@ -164,4 +174,91 @@ object BiliApi {
     }
 
     val playHeaders get() = HEADERS
+}
+
+data class BQuality(val qn: Int, val name: String)
+data class BPlay(val url: String, val qn: Int, val qualities: List<BQuality>)
+data class BSubtitle(val name: String, val url: String)
+data class BSubLine(val from: Float, val to: Float, val text: String)
+data class BDanmaku(val time: Float, val mode: Int, val color: Int, val text: String)
+data class BRelation(val like: Boolean, val coin: Int, val fav: Boolean)
+data class BFolder(val id: Long, val title: String, val faved: Boolean)
+
+/** 播放器相关：画质、字幕、弹幕、三连。接口参考 PiliPlus / bilibili-API-collect。 */
+object BiliPlayer {
+    private val H get() = BiliApi.playHeaders
+    private fun csrf() = Http.cookie("https://www.bilibili.com", "bili_jct")
+    fun loggedIn() = Http.cookie("https://www.bilibili.com", "SESSDATA") != null
+
+    suspend fun play(bvid: String, cid: Long, qn: Int): BPlay {
+        val url = BiliApi.signedUrl(
+            "https://api.bilibili.com/x/player/wbi/playurl",
+            mapOf("bvid" to bvid, "cid" to cid, "qn" to qn, "fnval" to 1, "fnver" to 0, "fourk" to 1, "platform" to "html5", "high_quality" to 1),
+        )
+        val d = Http.getJson(url, H).getJSONObject("data")
+        val aq = d.optJSONArray("accept_quality")
+        val ad = d.optJSONArray("accept_description")
+        val qs = if (aq != null) (0 until aq.length()).map { BQuality(aq.getInt(it), ad?.optString(it) ?: aq.getInt(it).toString()) } else emptyList()
+        return BPlay(d.getJSONArray("durl").getJSONObject(0).getString("url"), d.optInt("quality", qn), qs)
+    }
+
+    suspend fun subtitles(bvid: String, cid: Long): List<BSubtitle> {
+        val url = BiliApi.signedUrl("https://api.bilibili.com/x/player/wbi/v2", mapOf("bvid" to bvid, "cid" to cid))
+        val arr = Http.getJson(url, H).optJSONObject("data")?.optJSONObject("subtitle")?.optJSONArray("subtitles") ?: return emptyList()
+        return (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull {
+            val u = it.optString("subtitle_url")
+            if (u.isBlank()) null else BSubtitle(it.optString("lan_doc", "字幕"), if (u.startsWith("//")) "https:$u" else u)
+        }
+    }
+
+    suspend fun subtitleLines(url: String): List<BSubLine> {
+        val body = Http.getJson(url, H).optJSONArray("body") ?: return emptyList()
+        return (0 until body.length()).map { body.getJSONObject(it) }.map { BSubLine(it.optDouble("from").toFloat(), it.optDouble("to").toFloat(), it.optString("content")) }
+    }
+
+    /** 弹幕 XML（deflate 压缩），顺便过一遍屏蔽词。 */
+    suspend fun danmaku(cid: Long): List<BDanmaku> = withContext(Dispatchers.IO) {
+        val raw = Http.getBytes("https://api.bilibili.com/x/v1/dm/list.so?oid=$cid", H)
+        val xml = try {
+            val inf = Inflater(true); inf.setInput(raw)
+            val out = ByteArrayOutputStream(); val buf = ByteArray(16384)
+            while (!inf.finished()) { val n = inf.inflate(buf); if (n == 0 && (inf.needsInput() || inf.needsDictionary())) break; out.write(buf, 0, n) }
+            inf.end(); out.toString("UTF-8")
+        } catch (e: Exception) { String(raw) }
+        val useRules = Rules.prefs.getBoolean("dmRules", true)
+        val re = Regex("<d p=\"([^\"]+)\">([^<]*)</d>")
+        re.findAll(xml).mapNotNull { m ->
+            val p = m.groupValues[1].split(",")
+            val text = m.groupValues[2].replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">").replace("&quot;", "\"")
+            if (useRules && Rules.check(null, text, null, isComment = true) != null) null
+            else BDanmaku(p.getOrNull(0)?.toFloatOrNull() ?: 0f, p.getOrNull(1)?.toIntOrNull() ?: 1, p.getOrNull(3)?.toIntOrNull() ?: 0xFFFFFF, text)
+        }.sortedBy { it.time }.toList()
+    }
+
+    suspend fun relation(aid: Long): BRelation {
+        val d = Http.getJson("https://api.bilibili.com/x/web-interface/archive/relation?aid=$aid", H).optJSONObject("data") ?: return BRelation(false, 0, false)
+        return BRelation(d.optBoolean("like"), d.optInt("coin"), d.optBoolean("favorite"))
+    }
+
+    private suspend fun post(url: String, form: Map<String, Any>): JSONObject {
+        val c = csrf() ?: throw RuntimeException("先在设置里登录B站")
+        val body = (form + ("csrf" to c)).entries.joinToString("&") { "${it.key}=${URLEncoder.encode(it.value.toString(), "UTF-8")}" }
+        val o = Http.send("POST", url, body, "application/x-www-form-urlencoded", H)
+        if (o.optInt("code", 0) != 0) throw RuntimeException(o.optString("message", "失败"))
+        return o
+    }
+
+    suspend fun like(aid: Long, on: Boolean) { post("https://api.bilibili.com/x/web-interface/archive/like", mapOf("aid" to aid, "like" to if (on) 1 else 2)) }
+    suspend fun coin(aid: Long, n: Int) { post("https://api.bilibili.com/x/web-interface/coin/add", mapOf("aid" to aid, "multiply" to n, "select_like" to 0)) }
+
+    suspend fun folders(aid: Long): List<BFolder> {
+        val mid = Http.cookie("https://www.bilibili.com", "DedeUserID") ?: throw RuntimeException("先在设置里登录B站")
+        val list = Http.getJson("https://api.bilibili.com/x/v3/fav/folder/created/list-all?type=2&rid=$aid&up_mid=$mid", H)
+            .optJSONObject("data")?.optJSONArray("list") ?: return emptyList()
+        return (0 until list.length()).map { list.getJSONObject(it) }.map { BFolder(it.optLong("id"), it.optString("title"), it.optInt("fav_state") == 1) }
+    }
+
+    suspend fun setFav(aid: Long, add: List<Long>, del: List<Long>) {
+        post("https://api.bilibili.com/x/v3/fav/resource/deal", mapOf("rid" to aid, "type" to 2, "add_media_ids" to add.joinToString(","), "del_media_ids" to del.joinToString(",")))
+    }
 }

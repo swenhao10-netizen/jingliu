@@ -25,6 +25,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -44,14 +45,15 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Accent = Color(0xFF5AC8FA)
-val Bg = Color(0xFF0E0E10)
-val Card = Color(0xFF1A1A1D)
-val Card2 = Color(0xFF242428)
-val Bar = Color(0xFF151517)
-val Txt = Color(0xFFEDEDED)
-val Sub = Color(0xFF8E8E93)
-val Line = Color(0xFF2A2A2E)
+val Accent: Color get() = Theme.accent
+val Bg: Color get() = if (Theme.dark) Color(0xFF0E0E10) else Color(0xFFF2F3F7)
+val Card: Color get() = if (Theme.dark) Color(0xFF1A1A1D) else Color(0xFFFFFFFF)
+val Card2: Color get() = if (Theme.dark) Color(0xFF242428) else Color(0xFFE9EAEF)
+val Bar: Color get() = if (Theme.dark) Color(0xFF151517) else Color(0xFFFFFFFF)
+val Txt: Color get() = if (Theme.dark) Color(0xFFEDEDED) else Color(0xFF1C1C1E)
+val Sub: Color get() = if (Theme.dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
+val Line: Color get() = if (Theme.dark) Color(0xFF2A2A2E) else Color(0xFFDADADF)
+val Body: Color get() = if (Theme.dark) Color(0xFFB8B8BC) else Color(0xFF3A3A3C)
 
 val ZhihuBlue = Color(0xFF1772F6)
 val BiliPink = Color(0xFFFB7299)
@@ -59,12 +61,14 @@ val DouyinRed = Color(0xFFFE2C55)
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = darkColorScheme(
-            primary = Accent, background = Bg, surface = Bar, surfaceVariant = Card,
-            onBackground = Txt, onSurface = Txt, onSurfaceVariant = Sub, outline = Line,
-        ),
-    ) {
+    val scheme = if (Theme.dark) darkColorScheme(
+        primary = Accent, background = Bg, surface = Bar, surfaceVariant = Card,
+        onBackground = Txt, onSurface = Txt, onSurfaceVariant = Sub, outline = Line,
+    ) else lightColorScheme(
+        primary = Accent, background = Bg, surface = Bar, surfaceVariant = Card,
+        onBackground = Txt, onSurface = Txt, onSurfaceVariant = Sub, outline = Line,
+    )
+    MaterialTheme(colorScheme = scheme) {
         // 没包 Surface 时 Text 默认黑字，这里统一给浅色
         CompositionLocalProvider(LocalContentColor provides Txt) { content() }
     }
@@ -169,3 +173,25 @@ fun fmtCount(n: Long): String = when {
 }
 
 fun fmtDur(s: Int): String = if (s >= 3600) String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format("%02d:%02d", s / 60, s % 60)
+
+/** 滑动自动隐藏顶栏/底栏：往下滑藏，往上滑出来。 */
+object Bars {
+    var visible by mutableStateOf(true)
+    val shown: Boolean get() = visible || !Theme.autoHide
+}
+
+val BarsScroll = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
+    override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+        if (available.y < -6f) Bars.visible = false else if (available.y > 6f) Bars.visible = true
+        return androidx.compose.ui.geometry.Offset.Zero
+    }
+}
+
+@Composable
+fun Collapsible(content: @Composable () -> Unit) {
+    androidx.compose.animation.AnimatedVisibility(
+        visible = Bars.shown,
+        enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
+        exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
+    ) { Column { content() } }
+}

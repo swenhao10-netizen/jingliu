@@ -80,6 +80,8 @@ import com.novi.cleanfeed.ui.Segments
 import com.novi.cleanfeed.ui.SearchingBar
 import com.novi.cleanfeed.ui.SiteHeader
 import com.novi.cleanfeed.ui.glass
+import com.novi.cleanfeed.ui.Body
+import com.novi.cleanfeed.ui.Collapsible
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -125,11 +127,13 @@ object BiliState {
 fun BiliHome() {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        SiteHeader("B站", BiliPink, "搜索视频、UP主") { w ->
-            BiliState.searchWord = w
-            val f = BiliFeed { BiliApi.search(w, it) }
-            BiliState.search = f
-            scope.launch { f.more() }
+        Collapsible {
+            SiteHeader("B站", BiliPink, "搜索视频、UP主") { w ->
+                BiliState.searchWord = w
+                val f = BiliFeed { BiliApi.search(w, it) }
+                BiliState.search = f
+                scope.launch { f.more() }
+            }
         }
         val s = BiliState.search
         if (s != null) {
@@ -137,7 +141,7 @@ fun BiliHome() {
             SearchingBar(BiliState.searchWord, BiliPink) { BiliState.search = null }
             VideoGrid(s)
         } else {
-            Segments(listOf("推荐", "热门"), BiliState.tab, BiliPink) { BiliState.tab = it }
+            Collapsible { Segments(listOf("推荐", "热门"), BiliState.tab, BiliPink) { BiliState.tab = it } }
             VideoGrid(if (BiliState.tab == 0) BiliState.rcmd else BiliState.hot)
         }
     }
@@ -196,143 +200,3 @@ fun VideoTile(v: BVideo) {
     }
 }
 
-@OptIn(UnstableApi::class)
-@Composable
-fun BiliVideoScreen(v0: BVideo) {
-    val ctx = LocalContext.current
-    val activity = ctx as Activity
-    val scope = rememberCoroutineScope()
-    var detail by remember { mutableStateOf<BDetail?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var full by remember { mutableStateOf(false) }
-    val replies = remember { mutableStateListOf<BReply>() }
-    var rPage by remember { mutableIntStateOf(0) }
-    var rLoading by remember { mutableStateOf(false) }
-
-    val player = remember {
-        val ds = OkHttpDataSource.Factory(Http.client).setDefaultRequestProperties(BiliApi.playHeaders)
-        ExoPlayer.Builder(ctx).setMediaSourceFactory(DefaultMediaSourceFactory(ds)).build()
-    }
-    DisposableEffect(Unit) {
-        onDispose {
-            player.release()
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            WindowInsetsControllerCompat(activity.window, activity.window.decorView).show(WindowInsetsCompat.Type.systemBars())
-        }
-    }
-    fun setFull(f: Boolean) {
-        full = f
-        val c = WindowInsetsControllerCompat(activity.window, activity.window.decorView)
-        if (f) {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
-            c.systemBarsBehavior = WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
-            c.hide(WindowInsetsCompat.Type.systemBars())
-        } else {
-            activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
-            c.show(WindowInsetsCompat.Type.systemBars())
-        }
-    }
-    BackHandler(enabled = full) { setFull(false) }
-
-    suspend fun loadReplies() {
-        val d = detail ?: return
-        if (rLoading) return
-        rLoading = true
-        try { rPage++; replies.addAll(BiliApi.replies(d.video.aid, rPage)) } catch (_: Exception) { } finally { rLoading = false }
-    }
-
-    LaunchedEffect(v0.bvid) {
-        try {
-            val d = BiliApi.detail(v0.bvid)
-            detail = d
-            val url = BiliApi.playUrl(d.video.bvid, d.video.cid)
-            player.setMediaItem(MediaItem.fromUri(url))
-            player.prepare()
-            player.playWhenReady = true
-            loadReplies()
-        } catch (e: Exception) { error = e.message ?: "加载失败" }
-    }
-
-    val playerView: @Composable (Modifier) -> Unit = { m ->
-        AndroidView(
-            factory = { c ->
-                PlayerView(c).apply {
-                    this.player = player
-                    layoutParams = ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
-                    setFullscreenButtonClickListener { setFull(it) }
-                    setBackgroundColor(android.graphics.Color.BLACK)
-                }
-            },
-            modifier = m,
-        )
-    }
-
-    if (full) {
-        playerView(Modifier.fillMaxSize().background(Color.Black))
-        return
-    }
-
-    Column(Modifier.fillMaxSize()) {
-        Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).background(Color.Black)) {
-            playerView(Modifier.fillMaxSize())
-            Box(
-                Modifier.align(Alignment.TopStart).padding(8.dp).size(36.dp).clip(CircleShape).background(Color(0x66000000)).clickable { Nav.back() },
-                contentAlignment = Alignment.Center,
-            ) { Text("‹", color = Color.White, fontSize = 26.sp) }
-        }
-        val state = rememberLazyListState()
-        LaunchedEffect(state) {
-            snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
-                if (detail != null && last >= replies.size - 3 && replies.isNotEmpty()) loadReplies()
-            }
-        }
-        LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
-            item {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(detail?.video?.title ?: v0.title, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, lineHeight = 24.sp)
-                    val d = detail
-                    if (d != null) {
-                        val date = SimpleDateFormat("yyyy-MM-dd", Locale.CHINA).format(Date(d.pubdate * 1000))
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(26.dp).clip(CircleShape).background(BiliPink.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
-                                Text(d.video.owner.take(1), color = BiliPink, fontSize = 12.sp)
-                            }
-                            Text("  ${d.video.owner}", fontSize = 14.sp, modifier = Modifier.weight(1f))
-                            Text("▶ ${fmtCount(d.video.view)} · $date", color = Sub, fontSize = 12.sp)
-                        }
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-                            listOf("👍" to d.like, "🪙" to d.coin, "⭐" to d.fav, "💬" to d.reply).forEach { (ic, n) ->
-                                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                                    Text(ic, fontSize = 18.sp)
-                                    Text(fmtCount(n), color = Sub, fontSize = 11.sp)
-                                }
-                            }
-                        }
-                        if (d.desc.isNotBlank() && d.desc != "-") {
-                            var open by remember { mutableStateOf(false) }
-                            Text(
-                                d.desc, fontSize = 13.sp, color = Color(0xFFBDBDBD), lineHeight = 19.sp,
-                                maxLines = if (open) 50 else 3, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.glass(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { open = !open }.padding(10.dp).fillMaxWidth(),
-                            )
-                        }
-                    }
-                    error?.let { ErrorBox(it, { scope.launch { error = null; Nav.back(); Nav.go(Screen.BiliVideo(v0)) } }) }
-                    Spacer(Modifier.height(6.dp))
-                    Text("评论 · 已过滤", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                }
-            }
-            itemsIndexed(replies) { _, r ->
-                Row(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    AsyncImage(model = r.avatar, contentDescription = null, modifier = Modifier.size(32.dp).clip(CircleShape).background(Color(0xFF333333)))
-                    Column(Modifier.weight(1f)) {
-                        Text(r.uname, color = Sub, fontSize = 12.sp)
-                        Text(r.message, fontSize = 14.sp, lineHeight = 20.sp)
-                        if (r.like > 0) Text("👍 ${r.like}", color = Sub, fontSize = 11.sp)
-                    }
-                }
-            }
-            item { if (rLoading) Loading() }
-        }
-    }
-}

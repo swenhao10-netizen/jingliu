@@ -8,6 +8,8 @@ import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONObject
 import java.util.concurrent.TimeUnit
 
@@ -40,6 +42,22 @@ object Http {
     fun cookie(url: String, name: String): String? {
         val raw = CookieManager.getInstance().getCookie(url) ?: return null
         return raw.split(";").map { it.trim() }.firstOrNull { it.startsWith("$name=") }?.substringAfter("=")
+    }
+
+    /** 发 POST/PUT（表单或 JSON 正文），返回 JSON。 */
+    suspend fun send(method: String, url: String, body: String, contentType: String, headers: Map<String, String> = emptyMap()): JSONObject = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(url).method(method, body.toRequestBody(contentType.toMediaType()))
+        headers.forEach { (k, v) -> b.header(k, v) }
+        client.newCall(b.build()).execute().use { resp ->
+            val text = resp.body?.string() ?: ""
+            try { JSONObject(text.ifBlank { "{}" }) } catch (e: Exception) { throw RuntimeException("HTTP ${resp.code}: ${text.take(120)}") }
+        }
+    }
+
+    suspend fun getBytes(url: String, headers: Map<String, String> = emptyMap()): ByteArray = withContext(Dispatchers.IO) {
+        val b = Request.Builder().url(url)
+        headers.forEach { (k, v) -> b.header(k, v) }
+        client.newCall(b.build()).execute().use { it.body?.bytes() ?: ByteArray(0) }
     }
 
     suspend fun getJson(url: String, headers: Map<String, String> = emptyMap()): JSONObject = withContext(Dispatchers.IO) {
