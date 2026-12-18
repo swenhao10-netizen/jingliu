@@ -332,8 +332,9 @@ if(SITE==='douyin'){
         // 去掉 AI 按钮
         [].forEach.call(document.querySelectorAll('[data-e2e="feed-active-video"] *'),function(x){
           if(x.__cfAi||x.children.length>2)return;var t=(x.innerText||'').trim();
-          if(t==='AI'||/AI/.test(x.getAttribute('aria-label')||'')||/(^|[-_ ])ai([-_ ]|$)/i.test(String(x.className))){
-            var b=x;for(var k=0;k<4&&b.parentElement&&b.parentElement.getBoundingClientRect().width<90;k++)b=b.parentElement;
+          if(t==='AI'){
+            // 只往上找到按钮本身那层（高度不超过 90），别把整列点赞收藏一起藏了
+            var b=x;for(var k=0;k<4&&b.parentElement&&b.parentElement.getBoundingClientRect().height<90&&b.parentElement.children.length<=2;k++)b=b.parentElement;
             b.style.setProperty('display','none','important');x.__cfAi=1;}
         });
         // 去掉底部遮罩条（控制条去掉后露出来的那块颜色）
