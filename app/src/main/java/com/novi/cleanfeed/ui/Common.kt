@@ -103,7 +103,7 @@ fun SiteHeader(title: String, color: Color, hint: String, onSearch: (String) -> 
         Text(title, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold)
         Spacer(Modifier.width(12.dp))
         Box(
-            Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(19.dp)).background(Card2).padding(horizontal = 14.dp),
+            Modifier.weight(1f).height(40.dp).glass(RoundedCornerShape(20.dp)).padding(horizontal = 14.dp),
             contentAlignment = Alignment.CenterStart,
         ) {
             if (q.isEmpty()) Text("🔍  $hint", color = Sub, fontSize = 14.sp)
@@ -126,7 +126,7 @@ fun Segments(tabs: List<String>, selected: Int, color: Color = Accent, onSelect:
         tabs.forEachIndexed { i, t ->
             val on = i == selected
             Box(
-                Modifier.clip(RoundedCornerShape(50)).background(if (on) color.copy(alpha = 0.18f) else Card)
+                Modifier.glass(RoundedCornerShape(50), if (on) color.copy(alpha = 0.30f) else null).clip(RoundedCornerShape(50))
                     .clickable { onSelect(i) }.padding(horizontal = 16.dp, vertical = 7.dp),
             ) { Text(t, color = if (on) color else Sub, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
         }

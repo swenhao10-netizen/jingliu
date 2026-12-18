@@ -79,6 +79,7 @@ import com.novi.cleanfeed.ui.Refreshable
 import com.novi.cleanfeed.ui.Segments
 import com.novi.cleanfeed.ui.SearchingBar
 import com.novi.cleanfeed.ui.SiteHeader
+import com.novi.cleanfeed.ui.glass
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -157,7 +158,7 @@ fun VideoGrid(feed: BiliFeed) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = state,
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 110.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
@@ -175,7 +176,7 @@ fun VideoGrid(feed: BiliFeed) {
 
 @Composable
 fun VideoTile(v: BVideo) {
-    Column(Modifier.clip(RoundedCornerShape(10.dp)).background(Card).clickable { Nav.go(Screen.BiliVideo(v)) }) {
+    Column(Modifier.glass(RoundedCornerShape(12.dp)).clip(RoundedCornerShape(12.dp)).clickable { Nav.go(Screen.BiliVideo(v)) }) {
         Box(Modifier.fillMaxWidth().aspectRatio(16f / 10f).background(Card2)) {
             AsyncImage(model = v.cover + "@400w_250h_1c.webp", contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Row(
@@ -312,7 +313,7 @@ fun BiliVideoScreen(v0: BVideo) {
                             Text(
                                 d.desc, fontSize = 13.sp, color = Color(0xFFBDBDBD), lineHeight = 19.sp,
                                 maxLines = if (open) 50 else 3, overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.clip(RoundedCornerShape(8.dp)).background(Card).clickable { open = !open }.padding(10.dp).fillMaxWidth(),
+                                modifier = Modifier.glass(RoundedCornerShape(10.dp)).clip(RoundedCornerShape(10.dp)).clickable { open = !open }.padding(10.dp).fillMaxWidth(),
                             )
                         }
                     }

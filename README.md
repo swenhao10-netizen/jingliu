@@ -9,3 +9,5 @@
 下载：Releases 里的 `nightly` → `jingliu.apk`。
 
 许可证：AGPL-3.0。
+
+界面玻璃效果（ui/liquid、Glass.kt）沿用知行的实现，底层库 [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass)（Apache-2.0）。

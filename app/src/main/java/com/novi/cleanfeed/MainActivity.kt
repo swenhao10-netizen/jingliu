@@ -33,6 +33,16 @@ import com.novi.cleanfeed.bili.BVideo
 import com.novi.cleanfeed.douyin.DouyinPage
 import com.novi.cleanfeed.douyin.LoginPage
 import com.novi.cleanfeed.rules.Rules
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import com.kyant.backdrop.backdrops.layerBackdrop
+import com.kyant.backdrop.backdrops.rememberLayerBackdrop
+import com.novi.cleanfeed.ui.GlassBackdrop
+import com.novi.cleanfeed.ui.LocalBackdrop
+import com.novi.cleanfeed.ui.Txt
+import com.novi.cleanfeed.ui.liquid.LiquidBottomTab
+import com.novi.cleanfeed.ui.liquid.LiquidBottomTabs
 import com.novi.cleanfeed.ui.Accent
 import com.novi.cleanfeed.ui.AppTheme
 import com.novi.cleanfeed.ui.Bar
@@ -88,41 +98,53 @@ private val TAB_COLORS = listOf(ZhihuBlue, BiliPink, DouyinRed, Accent)
 fun Root() {
     var tab by rememberSaveable { mutableIntStateOf(Rules.prefs.getInt("lastTab", 1)) }
     BackHandler(enabled = Nav.stack.isNotEmpty()) { Nav.back() }
-    Box(Modifier.fillMaxSize().background(Bg)) {
-        Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
-            Box(Modifier.weight(1f).fillMaxWidth()) {
-                when (tab) {
-                    0 -> ZhihuHome()
-                    1 -> BiliHome()
-                    2 -> DouyinPage()
-                    else -> SettingsScreen()
-                }
-            }
-            Row(Modifier.fillMaxWidth().background(Bar).padding(top = 6.dp, bottom = 4.dp)) {
-                TABS.forEachIndexed { i, name ->
-                    val on = i == tab
-                    val c = TAB_COLORS[i]
-                    Column(
-                        Modifier.weight(1f).clickable { tab = i; Rules.prefs.edit().putInt("lastTab", i).apply() }.padding(vertical = 4.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                    ) {
-                        Box(
-                            Modifier.size(width = 46.dp, height = 28.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.copy(alpha = 0.2f) else Color.Transparent),
-                            contentAlignment = Alignment.Center,
-                        ) { Text(TAB_ICONS[i], color = if (on) c else Sub, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
-                        Text(name, color = if (on) c else Sub, fontSize = 11.sp)
+    val backdrop = rememberLayerBackdrop()
+    CompositionLocalProvider(LocalBackdrop provides backdrop) {
+        Box(Modifier.fillMaxSize()) {
+            // 玻璃透过去看到的那层：渐变光斑背景
+            GlassBackdrop(Modifier.layerBackdrop(backdrop))
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = if (tab == 2) 84.dp else 0.dp)) {
+                    when (tab) {
+                        0 -> ZhihuHome()
+                        1 -> BiliHome()
+                        2 -> DouyinPage()
+                        else -> SettingsScreen()
                     }
                 }
             }
-        }
-        // 二级页面盖在上面，返回键退出
-        Nav.stack.lastOrNull()?.let { s ->
-            Box(Modifier.fillMaxSize().background(Bg).statusBarsPadding().navigationBarsPadding()) {
-                when (s) {
-                    is Screen.BiliVideo -> BiliVideoScreen(s.v)
-                    is Screen.ZQuestion -> ZhihuQuestionScreen(s.item)
-                    is Screen.ZAnswer -> ZhihuAnswerScreen(s.item)
-                    is Screen.Login -> LoginPage(s.site)
+            // 液态玻璃胶囊底栏（知行同款），浮在内容上
+            val selState = rememberUpdatedState(tab)
+            val sel = remember { { selState.value } }
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
+                LiquidBottomTabs(
+                    selectedTabIndex = sel,
+                    onTabSelected = { tab = it; Rules.prefs.edit().putInt("lastTab", it).apply() },
+                    backdrop = backdrop,
+                    tabsCount = TABS.size,
+                    accentColor = TAB_COLORS[tab],
+                    isLightTheme = false,
+                ) {
+                    TABS.forEachIndexed { i, name ->
+                        LiquidBottomTab(onClick = { tab = i; Rules.prefs.edit().putInt("lastTab", i).apply() }) {
+                            Text(TAB_ICONS[i], color = if (i == tab) TAB_COLORS[i] else Txt, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                            Text(name, color = if (i == tab) TAB_COLORS[i] else Txt, fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+            // 二级页面盖在上面，返回键退出
+            Nav.stack.lastOrNull()?.let { s ->
+                Box(Modifier.fillMaxSize()) {
+                    GlassBackdrop()
+                    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding()) {
+                        when (s) {
+                            is Screen.BiliVideo -> BiliVideoScreen(s.v)
+                            is Screen.ZQuestion -> ZhihuQuestionScreen(s.item)
+                            is Screen.ZAnswer -> ZhihuAnswerScreen(s.item)
+                            is Screen.Login -> LoginPage(s.site)
+                        }
+                    }
                 }
             }
         }

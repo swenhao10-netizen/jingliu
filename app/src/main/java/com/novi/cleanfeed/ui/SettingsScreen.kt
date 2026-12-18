@@ -55,7 +55,7 @@ private fun Header(t: String) = Text(t, color = Sub, fontSize = 13.sp, fontWeigh
 
 @Composable
 private fun Group(content: @Composable ColumnScope.() -> Unit) =
-    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 14.dp, vertical = 6.dp), content = content)
+    Column(Modifier.fillMaxWidth().glass(RoundedCornerShape(18.dp)).padding(horizontal = 14.dp, vertical = 6.dp), content = content)
 
 @Composable
 private fun SwitchRow(text: String, sub: String? = null, checked: Boolean, onChange: (Boolean) -> Unit, trailing: (@Composable () -> Unit)? = null) {
@@ -96,7 +96,7 @@ fun SettingsScreen() {
         key(ver) {
             Row(
                 Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp))
-                    .background(Brush.horizontalGradient(listOf(Accent.copy(alpha = 0.28f), BiliPink.copy(alpha = 0.22f))))
+                    .glass(RoundedCornerShape(20.dp), Accent.copy(alpha = 0.22f))
                     .clickable { showStats = true }.padding(18.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -178,7 +178,7 @@ fun SettingsScreen() {
             Text(off.joinToString("  "), color = Sub, fontSize = 13.sp)
             TextButton(onClick = { p.edit().remove("disabled").apply(); Rules.rebuild(); ver++ }) { Text("全部恢复") }
         }
-        Text("开源：github.com/swenhao10-netizen/jingliu（AGPL-3.0）。知乎接口与签名来自 Zhihu++，B站接口参考 PiliPlus。", color = Sub, fontSize = 11.sp, modifier = Modifier.padding(vertical = 20.dp))
+        Text("开源：github.com/swenhao10-netizen/jingliu（AGPL-3.0）。知乎接口与签名来自 Zhihu++，B站接口参考 PiliPlus。", color = Sub, fontSize = 11.sp, modifier = Modifier.padding(top = 20.dp, bottom = 120.dp))
     }
 
     showWords?.let { k ->

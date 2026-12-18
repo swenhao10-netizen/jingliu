@@ -59,6 +59,7 @@ import com.novi.cleanfeed.ui.Segments
 import com.novi.cleanfeed.ui.SiteHeader
 import com.novi.cleanfeed.ui.TopBack
 import com.novi.cleanfeed.ui.ZhihuBlue
+import com.novi.cleanfeed.ui.glass
 import kotlinx.coroutines.launch
 
 class ZFeed(val loader: suspend (next: String?) -> ZPage<ZItem>) {
@@ -132,7 +133,7 @@ fun ZList(feed: ZFeed, ranked: Boolean = false) {
     Refreshable(refreshing, { scope.launch { refreshing = true; feed.refresh(); refreshing = false } }) {
         LazyColumn(
             state = state,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 110.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
@@ -153,7 +154,7 @@ fun ZList(feed: ZFeed, ranked: Boolean = false) {
 @Composable
 fun ZCard(it: ZItem, rank: Int = 0) {
     Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).clickable {
+        Modifier.fillMaxWidth().glass(RoundedCornerShape(14.dp)).clip(RoundedCornerShape(14.dp)).clickable {
             if (it.type == "question") Nav.go(Screen.ZQuestion(it)) else Nav.go(Screen.ZAnswer(it))
         }.padding(14.dp),
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -233,7 +234,7 @@ fun ZhihuAnswerScreen(item: ZItem) {
                     val page = """
                         <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
                         <style>
-                        body{background:#0e0e10;color:#e4e4e6;font-size:17px;line-height:1.85;padding:4px 16px 48px;margin:0;word-break:break-word;font-family:sans-serif}
+                        body{background:transparent;color:#e4e4e6;font-size:17px;line-height:1.85;padding:4px 16px 48px;margin:0;word-break:break-word;font-family:sans-serif}
                         img{max-width:100%;height:auto;border-radius:6px}
                         figure{margin:12px 0}a{color:#4fc3f7}blockquote{border-left:3px solid #444;margin:8px 0;padding-left:10px;color:#aaa}
                         pre,code{background:#222;white-space:pre-wrap}
@@ -246,7 +247,7 @@ fun ZhihuAnswerScreen(item: ZItem) {
                     AndroidView(
                         factory = { c ->
                             WebView(c).apply {
-                                setBackgroundColor(android.graphics.Color.parseColor("#0e0e10"))
+                                setBackgroundColor(android.graphics.Color.TRANSPARENT)
                                 settings.javaScriptEnabled = false
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
@@ -270,7 +271,7 @@ fun ZhihuAnswerScreen(item: ZItem) {
             }
             LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(comments) { _, c ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(Card).padding(12.dp)) {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).glass(RoundedCornerShape(12.dp)).padding(12.dp)) {
                         Text(c.author, color = ZhihuBlue, fontSize = 12.sp)
                         Text(c.content, fontSize = 14.sp, lineHeight = 20.sp)
                         if (c.like > 0) Text("👍 ${c.like}", color = Sub, fontSize = 11.sp)
