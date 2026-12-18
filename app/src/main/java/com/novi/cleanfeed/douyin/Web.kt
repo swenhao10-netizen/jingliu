@@ -20,6 +20,10 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Text
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -109,12 +113,32 @@ private val LOGIN = listOf(
 fun LoginPage(site: Int) {
     val ctx = LocalContext.current
     val (name, url, key) = LOGIN[site]
-    val web = remember { if (site == 2) DouyinHolder.web ?: makeWeb(ctx.applicationContext, name).also { DouyinHolder.web = it } else makeWeb(ctx, name) }
-    remember { web.loadUrl(url); 0 }
+    val web = remember { makeWeb(ctx, name) }
+    var progress by remember { mutableIntStateOf(0) }
+    remember {
+        web.webChromeClient = object : WebChromeClient() {
+            override fun onProgressChanged(view: WebView, p: Int) { progress = p }
+        }
+        web.loadUrl(url)
+        if (site == 2) {
+            // 抖音没有单独登录页：首页加载后自动点“登录”，没弹出来就隔几秒再点
+            val click = "(function(){var p=document.getElementById('douyin_login_comp_flat_panel')||document.querySelector('[id*=login_comp]');if(p&&p.offsetParent)return 'open';" +
+                "var b=document.querySelector('[data-e2e=\"login-button\"]');if(!b){var a=document.querySelectorAll('button,div,span,p');for(var i=0;i<a.length;i++){if(a[i].children.length===0&&(a[i].textContent||'').trim()==='登录'){b=a[i];break;}}}" +
+                "if(b){b.click();return 'click';}return 'none';})()"
+            fun tryClick(n: Int) {
+                web.postDelayed({
+                    web.evaluateJavascript(click) { r -> if (!r.contains("open") && n < 6) tryClick(n + 1) }
+                }, if (n == 0) 4000L else 3000L)
+            }
+            tryClick(0)
+        }
+        0
+    }
     DisposableEffect(Unit) {
         onDispose {
             CookieManager.getInstance().flush()
-            if (site != 2) web.destroy()
+            web.destroy()
+            if (site == 2) DouyinHolder.web?.reload()
             // 登录后刷新对应列表
             CoroutineScope(Dispatchers.Main).launch {
                 if (site == 0) { ZhihuState.rcmd.refresh(); ZhihuState.hot.refresh() }
@@ -134,7 +158,9 @@ fun LoginPage(site: Int) {
         }
         Text("用手机号验证码或密码登录，扫码在同一台手机上用不了。登好点右上角“完成”。", color = Sub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
         Box(Modifier.fillMaxSize()) {
-            AndroidView(factory = { (web.parent as? ViewGroup)?.removeView(web); web }, modifier = Modifier.fillMaxSize())
+            AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
+            if (progress in 1..99) LinearProgressIndicator(progress = { progress / 100f }, color = Accent, modifier = Modifier.fillMaxWidth())
+            if (progress < 30) Text("加载中…", color = Sub, modifier = Modifier.align(Alignment.Center))
         }
     }
 }

@@ -21,6 +21,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -42,8 +44,10 @@ val Sub = Color(0xFF9E9E9E)
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
         colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Bar, onBackground = Color(0xFFE6E6E6), onSurface = Color(0xFFE6E6E6)),
-        content = content,
-    )
+    ) {
+        // 没包 Surface 时 Text 默认是黑字，这里统一给浅色
+        CompositionLocalProvider(LocalContentColor provides Color(0xFFE6E6E6)) { content() }
+    }
 }
 
 @Composable
