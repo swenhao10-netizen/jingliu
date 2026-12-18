@@ -82,6 +82,7 @@ import com.novi.cleanfeed.ui.SiteHeader
 import com.novi.cleanfeed.ui.glass
 import com.novi.cleanfeed.ui.Body
 import com.novi.cleanfeed.ui.Collapsible
+import com.novi.cleanfeed.ui.HeaderOverlay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -126,29 +127,24 @@ object BiliState {
 @Composable
 fun BiliHome() {
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize()) {
-        Collapsible {
-            SiteHeader("B站", BiliPink, "搜索视频、UP主") { w ->
-                BiliState.searchWord = w
-                val f = BiliFeed { BiliApi.search(w, it) }
-                BiliState.search = f
-                scope.launch { f.more() }
-            }
+    val s = BiliState.search
+    if (s != null) BackHandler { BiliState.search = null }
+    HeaderOverlay(header = {
+        SiteHeader("B站", BiliPink, "搜索视频、UP主") { w ->
+            BiliState.searchWord = w
+            val f = BiliFeed { BiliApi.search(w, it) }
+            BiliState.search = f
+            scope.launch { f.more() }
         }
-        val s = BiliState.search
-        if (s != null) {
-            BackHandler { BiliState.search = null }
-            SearchingBar(BiliState.searchWord, BiliPink) { BiliState.search = null }
-            VideoGrid(s)
-        } else {
-            Collapsible { Segments(listOf("推荐", "热门"), BiliState.tab, BiliPink) { BiliState.tab = it } }
-            VideoGrid(if (BiliState.tab == 0) BiliState.rcmd else BiliState.hot)
-        }
+        if (s != null) SearchingBar(BiliState.searchWord, BiliPink) { BiliState.search = null }
+        else Segments(listOf("推荐", "热门"), BiliState.tab, BiliPink) { BiliState.tab = it }
+    }) { top ->
+        VideoGrid(s ?: if (BiliState.tab == 0) BiliState.rcmd else BiliState.hot, top)
     }
 }
 
 @Composable
-fun VideoGrid(feed: BiliFeed) {
+fun VideoGrid(feed: BiliFeed, top: androidx.compose.ui.unit.Dp = 0.dp) {
     val scope = rememberCoroutineScope()
     val state = rememberLazyGridState()
     var refreshing by remember { mutableStateOf(false) }
@@ -162,7 +158,7 @@ fun VideoGrid(feed: BiliFeed) {
         LazyVerticalGrid(
             columns = GridCells.Fixed(2),
             state = state,
-            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = 6.dp, bottom = 110.dp),
+            contentPadding = PaddingValues(start = 10.dp, end = 10.dp, top = top + 8.dp, bottom = 110.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),

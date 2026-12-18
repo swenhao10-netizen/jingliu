@@ -36,6 +36,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
@@ -181,9 +183,31 @@ object Bars {
 }
 
 val BarsScroll = object : androidx.compose.ui.input.nestedscroll.NestedScrollConnection {
-    override fun onPreScroll(available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
-        if (available.y < -6f) Bars.visible = false else if (available.y > 6f) Bars.visible = true
+    private var acc = 0f
+    override fun onPostScroll(consumed: androidx.compose.ui.geometry.Offset, available: androidx.compose.ui.geometry.Offset, source: androidx.compose.ui.input.nestedscroll.NestedScrollSource): androidx.compose.ui.geometry.Offset {
+        val dy = consumed.y
+        if (dy == 0f) return androidx.compose.ui.geometry.Offset.Zero
+        if ((dy > 0) != (acc > 0)) acc = 0f
+        acc += dy
+        if (acc < -120f) Bars.visible = false else if (acc > 120f) Bars.visible = true
         return androidx.compose.ui.geometry.Offset.Zero
+    }
+}
+
+/** 顶栏浮在列表上方：隐藏时只是往上平移，列表位置不动，滑动不会跳 */
+@Composable
+fun HeaderOverlay(header: @Composable () -> Unit, content: @Composable (androidx.compose.ui.unit.Dp) -> Unit) {
+    var h by remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    val off by androidx.compose.animation.core.animateFloatAsState(if (Bars.shown) 0f else -h.toFloat(), label = "hdr")
+    Box(Modifier.fillMaxSize()) {
+        content(with(density) { h.toDp() })
+        Column(
+            Modifier.fillMaxWidth()
+                .onSizeChanged { h = it.height }
+                .graphicsLayer { translationY = off }
+                .glass(androidx.compose.ui.graphics.RectangleShape, if (Theme.dark) Color(0x99101014) else Color(0xB3F4F5F8), blurDp = 24f, lensDp = 4f),
+        ) { header() }
     }
 }
 

@@ -62,6 +62,7 @@ import com.novi.cleanfeed.ui.ZhihuBlue
 import com.novi.cleanfeed.ui.glass
 import com.novi.cleanfeed.ui.Body
 import com.novi.cleanfeed.ui.Collapsible
+import com.novi.cleanfeed.ui.HeaderOverlay
 import com.novi.cleanfeed.ui.Theme
 import com.novi.cleanfeed.rules.Rules
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -105,29 +106,28 @@ object ZhihuState {
 @Composable
 fun ZhihuHome() {
     val scope = rememberCoroutineScope()
-    Column(Modifier.fillMaxSize()) {
-        Collapsible {
-            SiteHeader("知乎", ZhihuBlue, "搜索问题、回答") { w ->
-                ZhihuState.word = w
-                val f = ZFeed { ZhihuApi.search(w, it) }
-                ZhihuState.search = f
-                scope.launch { f.more() }
-            }
+    val s = ZhihuState.search
+    if (s != null) BackHandler { ZhihuState.search = null }
+    HeaderOverlay(header = {
+        SiteHeader("知乎", ZhihuBlue, "搜索问题、回答") { w ->
+            ZhihuState.word = w
+            val f = ZFeed { ZhihuApi.search(w, it) }
+            ZhihuState.search = f
+            scope.launch { f.more() }
         }
-        val s = ZhihuState.search
-        if (s != null) {
-            BackHandler { ZhihuState.search = null }
-            SearchingBar(ZhihuState.word, ZhihuBlue) { ZhihuState.search = null }
-            ZList(s)
-        } else {
-            Collapsible { Segments(listOf("推荐", "热榜"), ZhihuState.tab, ZhihuBlue) { ZhihuState.tab = it } }
-            if (ZhihuState.tab == 0) ZList(ZhihuState.rcmd) else ZList(ZhihuState.hot, ranked = true)
+        if (s != null) SearchingBar(ZhihuState.word, ZhihuBlue) { ZhihuState.search = null }
+        else Segments(listOf("推荐", "热榜"), ZhihuState.tab, ZhihuBlue) { ZhihuState.tab = it }
+    }) { top ->
+        when {
+            s != null -> ZList(s, top = top)
+            ZhihuState.tab == 0 -> ZList(ZhihuState.rcmd, top = top)
+            else -> ZList(ZhihuState.hot, ranked = true, top = top)
         }
     }
 }
 
 @Composable
-fun ZList(feed: ZFeed, ranked: Boolean = false) {
+fun ZList(feed: ZFeed, ranked: Boolean = false, top: androidx.compose.ui.unit.Dp = 0.dp) {
     val scope = rememberCoroutineScope()
     val state = rememberLazyListState()
     var refreshing by remember { mutableStateOf(false) }
@@ -140,7 +140,7 @@ fun ZList(feed: ZFeed, ranked: Boolean = false) {
     Refreshable(refreshing, { scope.launch { refreshing = true; feed.refresh(); refreshing = false } }) {
         LazyColumn(
             state = state,
-            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 110.dp),
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = top + 8.dp, bottom = 110.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.fillMaxSize(),
         ) {
