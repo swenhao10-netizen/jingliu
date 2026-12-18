@@ -341,8 +341,9 @@ if(SITE==='douyin'){
         var vh=window.innerHeight;
         [].forEach.call(av.querySelectorAll('div,xg-bar,xg-mask'),function(x){
           if(x.__cfM)return;var r=x.getBoundingClientRect();
-          if(r.width>=window.innerWidth*0.9&&r.height>20&&r.height<260&&r.bottom>=vh-4&&!(x.innerText||'').trim()&&!x.querySelector('video,img,canvas')){
-            x.style.setProperty('background','transparent','important');x.style.setProperty('backdrop-filter','none','important');x.__cfM=1;}
+          if(r.width>=window.innerWidth*0.9&&r.height>20&&r.height<260&&r.bottom>=vh-4&&r.bottom<=vh+4&&r.top>vh*0.5&&!(x.innerText||'').trim()&&!x.querySelector('video,img,canvas,xg-poster')){
+            var cs=getComputedStyle(x);if(!/gradient/.test(cs.backgroundImage)&&!/blur/.test(cs.backdropFilter||''))return;
+            x.style.setProperty('background-image','none','important');x.style.setProperty('backdrop-filter','none','important');x.__cfM=1;}
         });
       }
       var d=document.querySelector('[data-e2e="feed-active-video"] [data-e2e="video-desc"]');var e=d;
