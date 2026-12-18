@@ -93,9 +93,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             Theme.systemDark = androidx.compose.foundation.isSystemInDarkTheme()
             val dark = Theme.dark
+            val imm = Theme.immersive
             androidx.compose.runtime.SideEffect {
                 val c = androidx.core.view.WindowInsetsControllerCompat(window, window.decorView)
-                c.isAppearanceLightStatusBars = !dark
+                c.isAppearanceLightStatusBars = !dark && !imm
                 c.isAppearanceLightNavigationBars = !dark
             }
             AppTheme { Root() }
@@ -121,7 +122,8 @@ fun Root() {
         Box(Modifier.fillMaxSize()) {
             // 玻璃透过去看到的那层：渐变光斑背景
             GlassBackdrop(Modifier.layerBackdrop(backdrop))
-            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+            androidx.compose.runtime.SideEffect { Theme.immersive = tab == 2 }
+            Column(Modifier.fillMaxSize().then(if (tab == 2) Modifier else Modifier.statusBarsPadding())) {
                 Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = if (tab == 2) 84.dp else 0.dp).nestedScroll(BarsScroll)) {
                     when (tab) {
                         0 -> ZhihuHome()

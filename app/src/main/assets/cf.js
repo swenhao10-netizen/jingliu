@@ -260,6 +260,7 @@ function styles(){zhihuDark();
     viewport();
     var s=BASE+(SITE==='zhihu'?ZHIHU:SITE==='bili'?BILI:SITE==='douyin'?DOUYIN:'');
     if(SITE==='zhihu'&&/signin|signup|login/.test(location.pathname+location.search))s+='.SignFlowHomepage,.SignFlowHomepage-content,.SignContainer-content,.SignContainer-inner,.SignFlow,.SignFlowHomepage-content>div{width:100%!important;max-width:100%!important;min-width:0!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}.SignContainer-content,.SignFlowHomepage-content{display:flex!important;flex-direction:column!important}[class*=Qrcode],[class*=qrcode],.SignFlowHomepage-footer{display:none!important}';
+    if(SITE==='douyin'&&location.pathname==='/')s+='#douyin-header{display:none!important}#douyin-right-container{top:0!important;padding-top:0!important;margin-top:0!important}#slidelist,#sliderVideo,[data-e2e="slideList"]{top:0!important;margin-top:0!important}';
     if(SITE==='bili'&&/^\/([A-Za-z-]+\/)?(video|bangumi)\//.test(location.pathname))s+='#biliMainHeader,.bili-header.fixed-header{display:none!important}.video-container-v1,.left-container{padding-top:0!important;margin-top:0!important}';
     css('cf-adapt',true,s+fontScale());
     if(SITE!=='douyin')squeeze();

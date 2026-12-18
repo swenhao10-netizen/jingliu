@@ -15,6 +15,8 @@ object Theme {
     var systemDark by mutableStateOf(true)
     var bgPath by mutableStateOf<String?>(null)
     var autoHide by mutableStateOf(true)
+    /** 抖音页沉浸：背景纯黑、状态栏白字 */
+    var immersive by mutableStateOf(false)
 
     val dark: Boolean get() = when (mode) { 1 -> false; 2 -> true; else -> systemDark }
     val accent: Color get() = Color(accentArgb.toInt())

@@ -58,7 +58,9 @@ fun GlassBackdrop(modifier: Modifier = Modifier) {
         path?.let { runCatching { BitmapFactory.decodeFile(it, BitmapFactory.Options().apply { inSampleSize = 2 })?.asImageBitmap() }.getOrNull() }
     }
     Box(modifier.fillMaxSize()) {
-        if (bmp != null) {
+        if (Theme.immersive) {
+            Box(Modifier.fillMaxSize().background(Color.Black))
+        } else if (bmp != null) {
             Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(if (dark) Color(0x80000000) else Color(0x59FFFFFF)))
         } else {
