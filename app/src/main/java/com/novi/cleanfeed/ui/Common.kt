@@ -36,6 +36,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
@@ -200,7 +201,8 @@ fun HeaderOverlay(header: @Composable () -> Unit, content: @Composable (androidx
     var h by remember { androidx.compose.runtime.mutableIntStateOf(0) }
     val density = androidx.compose.ui.platform.LocalDensity.current
     val off by androidx.compose.animation.core.animateFloatAsState(if (Bars.shown) 0f else -h.toFloat(), label = "hdr")
-    Box(Modifier.fillMaxSize()) {
+    // 裁掉超出区域，顶栏往上滑走时不会露在状态栏里
+    Box(Modifier.fillMaxSize().clipToBounds()) {
         content(with(density) { h.toDp() })
         Column(
             Modifier.fillMaxWidth()
