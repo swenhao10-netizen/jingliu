@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.Button
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -43,9 +41,24 @@ import com.novi.cleanfeed.Screen
 import com.novi.cleanfeed.ui.Accent
 import com.novi.cleanfeed.ui.ErrorBox
 import com.novi.cleanfeed.ui.Loading
-import com.novi.cleanfeed.ui.SearchBar
 import com.novi.cleanfeed.ui.Sub
-import com.novi.cleanfeed.ui.TabRowSimple
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.novi.cleanfeed.ui.Card
+import com.novi.cleanfeed.ui.EmptyHint
+import com.novi.cleanfeed.ui.Pill
+import com.novi.cleanfeed.ui.Refreshable
+import com.novi.cleanfeed.ui.SearchingBar
+import com.novi.cleanfeed.ui.Segments
+import com.novi.cleanfeed.ui.SiteHeader
+import com.novi.cleanfeed.ui.TopBack
+import com.novi.cleanfeed.ui.ZhihuBlue
 import kotlinx.coroutines.launch
 
 class ZFeed(val loader: suspend (next: String?) -> ZPage<ZItem>) {
@@ -87,85 +100,91 @@ object ZhihuState {
 fun ZhihuHome() {
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize()) {
-        SearchBar("搜索知乎", onSearch = { w ->
+        SiteHeader("知乎", ZhihuBlue, "搜索问题、回答") { w ->
             ZhihuState.word = w
             val f = ZFeed { ZhihuApi.search(w, it) }
             ZhihuState.search = f
             scope.launch { f.more() }
-        })
+        }
         val s = ZhihuState.search
         if (s != null) {
             BackHandler { ZhihuState.search = null }
-            Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("「${ZhihuState.word}」的结果", color = Sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
-                Text("✕ 关闭", color = Accent, fontSize = 13.sp, modifier = Modifier.clickable { ZhihuState.search = null })
-            }
+            SearchingBar(ZhihuState.word, ZhihuBlue) { ZhihuState.search = null }
             ZList(s)
         } else {
-            TabRowSimple(listOf("推荐", "热榜"), ZhihuState.tab) { ZhihuState.tab = it }
-            ZList(if (ZhihuState.tab == 0) ZhihuState.rcmd else ZhihuState.hot)
+            Segments(listOf("推荐", "热榜"), ZhihuState.tab, ZhihuBlue) { ZhihuState.tab = it }
+            if (ZhihuState.tab == 0) ZList(ZhihuState.rcmd) else ZList(ZhihuState.hot, ranked = true)
         }
     }
 }
 
 @Composable
-fun ZList(feed: ZFeed, header: (@Composable () -> Unit)? = null) {
+fun ZList(feed: ZFeed, ranked: Boolean = false) {
     val scope = rememberCoroutineScope()
     val state = rememberLazyListState()
+    var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(feed) { if (feed.items.isEmpty()) feed.more() }
     LaunchedEffect(feed, state) {
         snapshotFlow { state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }.collect { last ->
             if (last >= feed.items.size - 3 && !feed.loading && feed.error == null && feed.items.isNotEmpty()) feed.more()
         }
     }
-    LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
-        header?.let { h -> item { h() } }
-        item {
-            Text("↻ 刷新", color = Accent, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().clickable { scope.launch { feed.refresh() } }.padding(horizontal = 14.dp, vertical = 6.dp))
-        }
-        itemsIndexed(feed.items, key = { _, it -> it.type + it.id }) { _, it -> ZCard(it) }
-        item {
-            when {
-                feed.loading -> Loading()
-                feed.error != null -> ErrorBox(feed.error!!, { scope.launch { feed.more() } }) {
-                    if (!ZhihuApi.loggedIn()) Button(onClick = { Nav.go(Screen.Login(0)) }) { Text("登录知乎") }
+    Refreshable(refreshing, { scope.launch { refreshing = true; feed.refresh(); refreshing = false } }) {
+        LazyColumn(
+            state = state,
+            contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.fillMaxSize(),
+        ) {
+            itemsIndexed(feed.items, key = { _, it -> it.type + it.id }) { i, it -> ZCard(it, if (ranked) i + 1 else 0) }
+            item {
+                when {
+                    feed.loading && !refreshing -> Loading()
+                    feed.error != null -> ErrorBox(feed.error!!, { scope.launch { feed.more() } }) {
+                        if (!ZhihuApi.loggedIn()) Pill("登录知乎", ZhihuBlue, { Nav.go(Screen.Login(0)) }, filled = true)
+                    }
+                    feed.end && feed.items.isNotEmpty() -> EmptyHint("没有更多了")
                 }
-                feed.end && feed.items.isNotEmpty() -> Text("没有更多了", color = Sub, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().padding(16.dp))
             }
         }
     }
 }
 
 @Composable
-fun ZCard(it: ZItem) {
-    Column(
-        Modifier.fillMaxWidth().clickable {
+fun ZCard(it: ZItem, rank: Int = 0) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(Card).clickable {
             if (it.type == "question") Nav.go(Screen.ZQuestion(it)) else Nav.go(Screen.ZAnswer(it))
-        }.padding(horizontal = 14.dp, vertical = 10.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp),
+        }.padding(14.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(it.title, fontSize = 16.sp, fontWeight = FontWeight.Medium, lineHeight = 22.sp)
-        if (it.excerpt.isNotBlank()) Text(
-            (if (it.author.isNotBlank()) it.author + "：" else "") + it.excerpt,
-            fontSize = 14.sp, color = Color(0xFFBDBDBD), maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp,
+        if (rank > 0) Text(
+            rank.toString(), fontSize = 18.sp, fontWeight = FontWeight.Bold,
+            color = when (rank) { 1 -> Color(0xFFFF5A4E); 2 -> Color(0xFFFF8A3D); 3 -> Color(0xFFFFB020); else -> Sub },
+            modifier = Modifier.width(24.dp),
         )
-        val meta = buildList {
-            if (it.voteup > 0) add("${it.voteup} 赞同")
-            if (it.comments > 0) add("${it.comments} 评论")
-            if (it.type == "article") add("文章")
-        }.joinToString(" · ")
-        if (meta.isNotEmpty()) Text(meta, color = Sub, fontSize = 12.sp)
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(it.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, lineHeight = 22.sp)
+            if (it.author.isNotBlank()) Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(18.dp).clip(CircleShape).background(ZhihuBlue.copy(alpha = 0.25f)), contentAlignment = Alignment.Center) {
+                    Text(it.author.take(1), color = ZhihuBlue, fontSize = 10.sp)
+                }
+                Text("  " + it.author, color = Sub, fontSize = 12.sp, maxLines = 1)
+            }
+            if (it.excerpt.isNotBlank()) Text(it.excerpt, fontSize = 14.sp, color = Color(0xFFB8B8BC), maxLines = 3, overflow = TextOverflow.Ellipsis, lineHeight = 20.sp)
+            val meta = buildList {
+                if (it.voteup > 0) add("${it.voteup} 赞同")
+                if (it.comments > 0) add("${it.comments} 评论")
+                if (it.type == "article") add("文章")
+                if (it.type == "question" && rank == 0) add("问题")
+            }.joinToString(" · ")
+            if (meta.isNotEmpty()) Text(meta, color = Sub, fontSize = 12.sp)
+        }
     }
-    HorizontalDivider(color = Color(0xFF2A2A2A))
 }
 
 @Composable
-fun BackRow(title: String) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 6.dp, vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text("‹", fontSize = 28.sp, modifier = Modifier.clickable { Nav.back() }.padding(horizontal = 10.dp))
-        Text(title, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-    }
-}
+fun BackRow(title: String) = TopBack(title) { Nav.back() }
 
 @Composable
 fun ZhihuQuestionScreen(q: ZItem) {
@@ -204,7 +223,7 @@ fun ZhihuAnswerScreen(item: ZItem) {
 
     Column(Modifier.fillMaxSize()) {
         BackRow(item.title)
-        TabRowSimple(listOf("正文", "评论"), tab) { tab = it; if (it == 1 && comments.isEmpty()) scope.launch { loadComments() } }
+        Segments(listOf("正文", "评论"), tab, ZhihuBlue) { tab = it; if (it == 1 && comments.isEmpty()) scope.launch { loadComments() } }
         if (tab == 0) {
             val h = html
             when {
@@ -214,7 +233,7 @@ fun ZhihuAnswerScreen(item: ZItem) {
                     val page = """
                         <html><head><meta name="viewport" content="width=device-width,initial-scale=1">
                         <style>
-                        body{background:#141414;color:#ddd;font-size:17px;line-height:1.8;padding:4px 14px 40px;margin:0;word-break:break-word;font-family:sans-serif}
+                        body{background:#0e0e10;color:#e4e4e6;font-size:17px;line-height:1.85;padding:4px 16px 48px;margin:0;word-break:break-word;font-family:sans-serif}
                         img{max-width:100%;height:auto;border-radius:6px}
                         figure{margin:12px 0}a{color:#4fc3f7}blockquote{border-left:3px solid #444;margin:8px 0;padding-left:10px;color:#aaa}
                         pre,code{background:#222;white-space:pre-wrap}
@@ -227,7 +246,7 @@ fun ZhihuAnswerScreen(item: ZItem) {
                     AndroidView(
                         factory = { c ->
                             WebView(c).apply {
-                                setBackgroundColor(android.graphics.Color.parseColor("#141414"))
+                                setBackgroundColor(android.graphics.Color.parseColor("#0e0e10"))
                                 settings.javaScriptEnabled = false
                                 webViewClient = object : WebViewClient() {
                                     override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
@@ -251,8 +270,8 @@ fun ZhihuAnswerScreen(item: ZItem) {
             }
             LazyColumn(state = state, modifier = Modifier.fillMaxSize()) {
                 itemsIndexed(comments) { _, c ->
-                    Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp)) {
-                        Text(c.author, color = Sub, fontSize = 12.sp)
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 4.dp).clip(RoundedCornerShape(10.dp)).background(Card).padding(12.dp)) {
+                        Text(c.author, color = ZhihuBlue, fontSize = 12.sp)
                         Text(c.content, fontSize = 14.sp, lineHeight = 20.sp)
                         if (c.like > 0) Text("👍 ${c.like}", color = Sub, fontSize = 11.sp)
                     }
@@ -260,7 +279,7 @@ fun ZhihuAnswerScreen(item: ZItem) {
                 item {
                     when {
                         cLoading -> Loading()
-                        comments.isEmpty() && cEnd -> Text("没有评论，或都被过滤了", color = Sub, fontSize = 13.sp, modifier = Modifier.padding(16.dp))
+                        comments.isEmpty() && cEnd -> EmptyHint("没有评论，或都被过滤了")
                     }
                 }
             }

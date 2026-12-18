@@ -296,7 +296,7 @@ function unlock(){ // 弹窗关掉后页面还锁着滚动：没有可见遮罩�
   if(m&&m.offsetParent!==null&&getComputedStyle(m).display!=='none')return;
   b.style.setProperty('overflow-y','auto','important');document.documentElement.style.setProperty('overflow-y','auto','important');
 }
-function run(){styles();hideBanners();scanCards();unlock();}
+function run(){styles();hideBanners();scanCards();unlock();if(SITE==='douyin'&&!window.__cfRz){window.__cfRz=1;setTimeout(function(){window.dispatchEvent(new Event('resize'));},400);setTimeout(function(){window.dispatchEvent(new Event('resize'));},2000);}}
 window.__cfRun=run;
 window.__cfReload=function(){parse();document.querySelectorAll('[data-cf-done]').forEach(function(c){delete c.dataset.cfDone;if(c.dataset.cfHid){c.style.removeProperty('display');delete c.dataset.cfHid;}});run();};
 run();hoverToTap();biliTap();
@@ -306,11 +306,12 @@ window.addEventListener('resize',function(){document.querySelectorAll('[data-cf-
 
 /* ================= 抖音：自动跳过 + 上下滑 ================= */
 if(SITE==='douyin'){
-  var key=function(k){var o={key:k,code:k,keyCode:k==='ArrowDown'?40:38,which:k==='ArrowDown'?40:38,bubbles:true};document.dispatchEvent(new KeyboardEvent('keydown',o));document.dispatchEvent(new KeyboardEvent('keyup',o));};
+  var key=function(k){var kc=k==='ArrowDown'?40:38;['keydown','keyup'].forEach(function(t){var ev=new KeyboardEvent(t,{key:k,code:k,bubbles:true,cancelable:true});try{Object.defineProperty(ev,'keyCode',{get:function(){return kc;}});Object.defineProperty(ev,'which',{get:function(){return kc;}});}catch(_){}(document.activeElement&&document.activeElement!==document.body?document.activeElement:document).dispatchEvent(ev);});};
+  var inFeed=function(){return !!document.querySelector('[data-e2e="feed-active-video"]')&&!/jingxuan|search|user\//.test(location.pathname);};
   if(C.skip){
     var last='';
     setInterval(function(){
-      var box=document.querySelector('[data-e2e="feed-active-video"]')||document;
+      if(!inFeed())return;var box=document.querySelector('[data-e2e="feed-active-video"]')||document;
       var desc=box.querySelector('[data-e2e="video-desc"],.video-info-detail');
       var au=box.querySelector('[data-e2e="feed-video-nickname"]');
       var text=desc?(desc.innerText||''):'';var a=au?(au.innerText||''):'';
@@ -321,9 +322,12 @@ if(SITE==='douyin'){
   }
   if(C.adapt&&!window.__cfSwipe){
     window.__cfSwipe=1;var y0=0,x0=0,t0=0;
+    var skipT=function(t){return t&&t.closest&&t.closest('[class*=comment],[class*=Comment],input,textarea,[id*=login],.semi-tabs-bar,#douyin-header');};
     document.addEventListener('touchstart',function(e){y0=e.touches[0].clientY;x0=e.touches[0].clientX;t0=Date.now();},{passive:true});
+    // 推荐流里自己接管上下滑，禁止网页原生滚动（否则一滑同时滚动+切视频，乱跳）
+    document.addEventListener('touchmove',function(e){if(inFeed()&&!skipT(e.target))e.preventDefault();},{passive:false});
     document.addEventListener('touchend',function(e){
-      var t=e.target;if(t&&t.closest&&t.closest('[class*=comment],[class*=Comment],input,textarea'))return;
+      if(!inFeed()||skipT(e.target))return;
       var dy=e.changedTouches[0].clientY-y0,dx=e.changedTouches[0].clientX-x0;
       if(Math.abs(dy)>60&&Math.abs(dy)>Math.abs(dx)*1.5&&Date.now()-t0<700){key(dy<0?'ArrowDown':'ArrowUp');}
     },{passive:true});

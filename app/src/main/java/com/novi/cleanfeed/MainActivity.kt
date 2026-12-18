@@ -39,6 +39,14 @@ import com.novi.cleanfeed.ui.Bar
 import com.novi.cleanfeed.ui.Bg
 import com.novi.cleanfeed.ui.SettingsScreen
 import com.novi.cleanfeed.ui.Sub
+import com.novi.cleanfeed.ui.ZhihuBlue
+import com.novi.cleanfeed.ui.BiliPink
+import com.novi.cleanfeed.ui.DouyinRed
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import com.novi.cleanfeed.zhihu.ZItem
 import com.novi.cleanfeed.zhihu.ZhihuAnswerScreen
 import com.novi.cleanfeed.zhihu.ZhihuHome
@@ -73,6 +81,8 @@ class MainActivity : ComponentActivity() {
 }
 
 private val TABS = listOf("知乎", "B站", "抖音", "设置")
+private val TAB_ICONS = listOf("知", "B", "抖", "⚙")
+private val TAB_COLORS = listOf(ZhihuBlue, BiliPink, DouyinRed, Accent)
 
 @Composable
 fun Root() {
@@ -88,12 +98,20 @@ fun Root() {
                     else -> SettingsScreen()
                 }
             }
-            Row(Modifier.fillMaxWidth().background(Bar)) {
+            Row(Modifier.fillMaxWidth().background(Bar).padding(top = 6.dp, bottom = 4.dp)) {
                 TABS.forEachIndexed { i, name ->
-                    Box(
-                        Modifier.weight(1f).clickable { tab = i; Rules.prefs.edit().putInt("lastTab", i).apply() }.padding(vertical = 14.dp),
-                        contentAlignment = Alignment.Center,
-                    ) { Text(name, color = if (i == tab) Accent else Sub, fontSize = 15.sp) }
+                    val on = i == tab
+                    val c = TAB_COLORS[i]
+                    Column(
+                        Modifier.weight(1f).clickable { tab = i; Rules.prefs.edit().putInt("lastTab", i).apply() }.padding(vertical = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                    ) {
+                        Box(
+                            Modifier.size(width = 46.dp, height = 28.dp).clip(RoundedCornerShape(14.dp)).background(if (on) c.copy(alpha = 0.2f) else Color.Transparent),
+                            contentAlignment = Alignment.Center,
+                        ) { Text(TAB_ICONS[i], color = if (on) c else Sub, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                        Text(name, color = if (on) c else Sub, fontSize = 11.sp)
+                    }
                 }
             }
         }

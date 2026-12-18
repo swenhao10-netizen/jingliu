@@ -14,8 +14,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Checkbox
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -38,9 +36,38 @@ import com.novi.cleanfeed.Nav
 import com.novi.cleanfeed.Screen
 import com.novi.cleanfeed.douyin.DouyinHolder
 import com.novi.cleanfeed.rules.Rules
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 
 @Composable
-private fun Header(t: String) = Text(t, color = Accent, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 18.dp, bottom = 6.dp))
+private fun Header(t: String) = Text(t, color = Sub, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = 4.dp, top = 20.dp, bottom = 8.dp))
+
+@Composable
+private fun Group(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Card).padding(horizontal = 14.dp, vertical = 6.dp), content = content)
+
+@Composable
+private fun SwitchRow(text: String, sub: String? = null, checked: Boolean, onChange: (Boolean) -> Unit, trailing: (@Composable () -> Unit)? = null) {
+    Row(Modifier.fillMaxWidth().clickable { onChange(!checked) }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(text, fontSize = 15.sp)
+            if (sub != null) Text(sub, color = Sub, fontSize = 12.sp)
+        }
+        trailing?.invoke()
+        Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
+    }
+}
 
 @Composable
 fun SettingsScreen() {
@@ -65,23 +92,43 @@ fun SettingsScreen() {
     }
 
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp)) {
-        Text("净流 3.0", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        Text("已屏蔽 ${p.getInt("blockedTotal", 0)} 条 · 点这里看记录", color = Sub, fontSize = 13.sp, modifier = Modifier.clickable { showStats = true }.padding(vertical = 6.dp))
-
-        Header("账号")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf("知乎", "B站", "抖音").forEachIndexed { i, n ->
-                OutlinedButton(onClick = { Nav.go(Screen.Login(i)) }) { Text("登录$n") }
+        Text("设置", fontSize = 24.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(top = 8.dp))
+        key(ver) {
+            Row(
+                Modifier.fillMaxWidth().padding(top = 14.dp).clip(RoundedCornerShape(16.dp))
+                    .background(Brush.horizontalGradient(listOf(Accent.copy(alpha = 0.28f), BiliPink.copy(alpha = 0.22f))))
+                    .clickable { showStats = true }.padding(18.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text("已帮你挡掉", color = Sub, fontSize = 13.sp)
+                    Text("${p.getInt("blockedTotal", 0)} 条", fontSize = 30.sp, fontWeight = FontWeight.Bold)
+                }
+                Text("看记录 ›", color = Txt, fontSize = 14.sp)
             }
         }
 
-        Header("屏蔽词分类（全开）")
+        Header("账号")
+        Group {
+            listOf(Triple("知乎", ZhihuBlue, "z_c0"), Triple("B站", BiliPink, "SESSDATA"), Triple("抖音", DouyinRed, "sessionid")).forEachIndexed { i, (n, c, k) ->
+                val url = listOf("https://www.zhihu.com", "https://www.bilibili.com", "https://www.douyin.com")[i]
+                val ok = android.webkit.CookieManager.getInstance().getCookie(url)?.contains("$k=") == true
+                Row(Modifier.fillMaxWidth().clickable { Nav.go(Screen.Login(i)) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Box(Modifier.size(30.dp).clip(CircleShape).background(c.copy(alpha = 0.2f)), contentAlignment = Alignment.Center) { Text(n.take(1), color = c, fontWeight = FontWeight.Bold) }
+                    Text("  $n", fontSize = 15.sp, modifier = Modifier.weight(1f))
+                    Text(if (ok) "已登录" else "去登录 ›", color = if (ok) Sub else c, fontSize = 13.sp)
+                }
+            }
+        }
+
+        Header("屏蔽词分类")
         key(ver) {
-            Rules.CAT_KEYS.forEach { k ->
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Checkbox(checked = Rules.catOn(k), onCheckedChange = { on -> p.edit().putBoolean("cat_$k", on).apply(); Rules.rebuild(); ver++ })
-                    Text("${Rules.catName(k)}  ${Rules.catWords(k).size} 条", modifier = Modifier.weight(1f))
-                    TextButton(onClick = { showWords = k }) { Text("看") }
+            Group {
+                Rules.CAT_KEYS.forEach { k ->
+                    SwitchRow(
+                        Rules.catName(k), "${Rules.catWords(k).size} 条", Rules.catOn(k),
+                        { on -> p.edit().putBoolean("cat_$k", on).apply(); Rules.rebuild(); ver++ },
+                    ) { TextButton(onClick = { showWords = k }) { Text("查看", color = Accent, fontSize = 13.sp) } }
                 }
             }
         }
@@ -96,13 +143,15 @@ fun SettingsScreen() {
 
         Header("匹配范围")
         key(ver) {
-            listOf("title" to "只看标题（最少误伤）", "card" to "标题 + 摘要（推荐）").forEach { (v, label) ->
-                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { p.edit().putString("scope", v).apply(); ver++ }) {
-                    RadioButton(selected = p.getString("scope", "card") == v, onClick = { p.edit().putString("scope", v).apply(); ver++ })
-                    Text(label)
+            Group {
+                listOf("title" to "只看标题（最少误伤）", "card" to "标题 + 摘要（推荐）").forEach { (v, label) ->
+                    Row(Modifier.fillMaxWidth().clickable { p.edit().putString("scope", v).apply(); ver++ }, verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = p.getString("scope", "card") == v, onClick = { p.edit().putString("scope", v).apply(); ver++ })
+                        Text(label, fontSize = 15.sp)
+                    }
                 }
+                Text("评论区始终按全文过滤。", color = Sub, fontSize = 12.sp, modifier = Modifier.padding(bottom = 6.dp))
             }
-            Text("评论区始终按全文过滤。", color = Sub, fontSize = 12.sp)
         }
 
         Header("B站")
@@ -115,13 +164,13 @@ fun SettingsScreen() {
 
         Header("抖音")
         key(ver) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Checkbox(checked = p.getBoolean("skip", true), onCheckedChange = { p.edit().putBoolean("skip", it).apply(); ver++ })
-                Text("命中规则自动下一个")
-            }
+            Group { SwitchRow("命中规则自动下一个", null, p.getBoolean("skip", true), { p.edit().putBoolean("skip", it).apply(); ver++ }) }
         }
 
-        Button(onClick = { save() }, modifier = Modifier.fillMaxWidth().padding(vertical = 16.dp)) { Text("保存") }
+        Button(
+            onClick = { save() }, modifier = Modifier.fillMaxWidth().padding(vertical = 18.dp).height(48.dp),
+            shape = RoundedCornerShape(14.dp), colors = ButtonDefaults.buttonColors(containerColor = Accent),
+        ) { Text("保存规则", color = Color.Black, fontWeight = FontWeight.SemiBold) }
 
         val off = Rules.disabled()
         if (off.isNotEmpty()) key(ver) {

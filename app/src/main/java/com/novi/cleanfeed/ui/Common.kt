@@ -1,9 +1,11 @@
 package com.novi.cleanfeed.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -11,88 +13,153 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
-val Accent = Color(0xFF4FC3F7)
-val Bg = Color(0xFF141414)
-val Bar = Color(0xFF1E1E1E)
-val Sub = Color(0xFF9E9E9E)
+val Accent = Color(0xFF5AC8FA)
+val Bg = Color(0xFF0E0E10)
+val Card = Color(0xFF1A1A1D)
+val Card2 = Color(0xFF242428)
+val Bar = Color(0xFF151517)
+val Txt = Color(0xFFEDEDED)
+val Sub = Color(0xFF8E8E93)
+val Line = Color(0xFF2A2A2E)
+
+val ZhihuBlue = Color(0xFF1772F6)
+val BiliPink = Color(0xFFFB7299)
+val DouyinRed = Color(0xFFFE2C55)
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
     MaterialTheme(
-        colorScheme = darkColorScheme(primary = Accent, background = Bg, surface = Bar, onBackground = Color(0xFFE6E6E6), onSurface = Color(0xFFE6E6E6)),
+        colorScheme = darkColorScheme(
+            primary = Accent, background = Bg, surface = Bar, surfaceVariant = Card,
+            onBackground = Txt, onSurface = Txt, onSurfaceVariant = Sub, outline = Line,
+        ),
     ) {
-        // 没包 Surface 时 Text 默认是黑字，这里统一给浅色
-        CompositionLocalProvider(LocalContentColor provides Color(0xFFE6E6E6)) { content() }
+        // 没包 Surface 时 Text 默认黑字，这里统一给浅色
+        CompositionLocalProvider(LocalContentColor provides Txt) { content() }
     }
 }
 
 @Composable
 fun Loading() {
-    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = Accent) }
+    Box(Modifier.fillMaxWidth().padding(24.dp), contentAlignment = Alignment.Center) {
+        CircularProgressIndicator(color = Accent, strokeWidth = 2.5.dp, modifier = Modifier.size(28.dp))
+    }
 }
 
 @Composable
 fun ErrorBox(msg: String, onRetry: () -> Unit, extra: (@Composable () -> Unit)? = null) {
-    Column(Modifier.fillMaxWidth().padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(msg, color = Sub, textAlign = TextAlign.Center)
-        Button(onClick = onRetry) { Text("重试") }
+    Column(Modifier.fillMaxWidth().padding(28.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(msg, color = Sub, textAlign = TextAlign.Center, fontSize = 14.sp)
+        Pill("重试", Accent, onRetry)
         extra?.invoke()
     }
 }
 
 @Composable
-fun SearchBar(hint: String, onSearch: (String) -> Unit, modifier: Modifier = Modifier) {
+fun Pill(text: String, color: Color, onClick: () -> Unit, filled: Boolean = false) {
+    Box(
+        Modifier.clip(RoundedCornerShape(50))
+            .then(if (filled) Modifier.background(color) else Modifier.border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(50)))
+            .clickable(onClick = onClick).padding(horizontal = 18.dp, vertical = 8.dp),
+    ) { Text(text, color = if (filled) Color.White else color, fontSize = 14.sp) }
+}
+
+/** 站点标题 + 圆角搜索框 */
+@Composable
+fun SiteHeader(title: String, color: Color, hint: String, onSearch: (String) -> Unit) {
     var q by remember { mutableStateOf("") }
-    OutlinedTextField(
-        value = q,
-        onValueChange = { q = it },
-        placeholder = { Text(hint, fontSize = 14.sp) },
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-        keyboardActions = KeyboardActions(onSearch = { if (q.isNotBlank()) onSearch(q.trim()) }),
-        shape = RoundedCornerShape(24.dp),
-        modifier = modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 6.dp),
-    )
+    Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 12.dp, top = 10.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(title, color = color, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Spacer(Modifier.width(12.dp))
+        Box(
+            Modifier.weight(1f).height(38.dp).clip(RoundedCornerShape(19.dp)).background(Card2).padding(horizontal = 14.dp),
+            contentAlignment = Alignment.CenterStart,
+        ) {
+            if (q.isEmpty()) Text("🔍  $hint", color = Sub, fontSize = 14.sp)
+            BasicTextField(
+                value = q, onValueChange = { q = it }, singleLine = true,
+                textStyle = TextStyle(color = Txt, fontSize = 14.sp),
+                cursorBrush = SolidColor(Accent),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { if (q.isNotBlank()) onSearch(q.trim()) }),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+}
+
+/** 胶囊式分段标签 */
+@Composable
+fun Segments(tabs: List<String>, selected: Int, color: Color = Accent, onSelect: (Int) -> Unit) {
+    Row(Modifier.padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        tabs.forEachIndexed { i, t ->
+            val on = i == selected
+            Box(
+                Modifier.clip(RoundedCornerShape(50)).background(if (on) color.copy(alpha = 0.18f) else Card)
+                    .clickable { onSelect(i) }.padding(horizontal = 16.dp, vertical = 7.dp),
+            ) { Text(t, color = if (on) color else Sub, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
+        }
+    }
 }
 
 @Composable
-fun TabRowSimple(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().background(Bar).padding(horizontal = 8.dp), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        tabs.forEachIndexed { i, t ->
-            Column(
-                Modifier.clickable { onSelect(i) }.padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalAlignment = Alignment.CenterHorizontally,
-            ) {
-                Text(t, color = if (i == selected) Accent else Sub, fontSize = 15.sp)
-                Spacer(Modifier.height(4.dp))
-                Box(Modifier.height(2.dp).fillMaxWidth().background(if (i == selected) Accent else Color.Transparent))
-            }
-        }
+fun SearchingBar(word: String, color: Color, onClose: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text("搜索「$word」", color = Sub, fontSize = 13.sp, modifier = Modifier.weight(1f))
+        Text("关闭", color = color, fontSize = 13.sp, modifier = Modifier.clip(RoundedCornerShape(50)).clickable(onClick = onClose).padding(horizontal = 10.dp, vertical = 4.dp))
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun Refreshable(refreshing: Boolean, onRefresh: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+    PullToRefreshBox(isRefreshing = refreshing, onRefresh = onRefresh, modifier = Modifier.fillMaxSize(), content = content)
+}
+
+@Composable
+fun TopBack(title: String, onBack: () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(44.dp).clip(RoundedCornerShape(50)).clickable(onClick = onBack), contentAlignment = Alignment.Center) {
+            Text("‹", fontSize = 30.sp, color = Txt)
+        }
+        Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.weight(1f).padding(end = 12.dp))
+    }
+}
+
+@Composable
+fun EmptyHint(text: String) {
+    Text(text, color = Sub, fontSize = 13.sp, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(20.dp))
 }
 
 fun fmtCount(n: Long): String = when {
@@ -102,8 +169,3 @@ fun fmtCount(n: Long): String = when {
 }
 
 fun fmtDur(s: Int): String = if (s >= 3600) String.format("%d:%02d:%02d", s / 3600, s / 60 % 60, s % 60) else String.format("%02d:%02d", s / 60, s % 60)
-
-@Composable
-fun FullCenter(content: @Composable () -> Unit) {
-    Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { content() }
-}

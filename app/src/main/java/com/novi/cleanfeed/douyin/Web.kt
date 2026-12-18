@@ -74,15 +74,25 @@ fun makeWeb(ctx: Context, site: String): WebView = WebView(ctx).apply {
             return !(u.startsWith("http://") || u.startsWith("https://")) // 拦掉跳转 App 的 scheme
         }
         override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) { inject(view) }
-        override fun onPageFinished(view: WebView, url: String?) { inject(view); CookieManager.getInstance().flush() }
+        override fun onPageFinished(view: WebView, url: String?) {
+            inject(view); CookieManager.getInstance().flush()
+            // 抖音首页会跳到“精选”，自动拉回“推荐”（刷视频那页），只拉两次防死循环
+            if (site == "抖音" && url != null && url.contains("/jingxuan") && DouyinHolder.bounced < 2) {
+                DouyinHolder.bounced++
+                view.loadUrl(DOUYIN_HOME)
+            }
+        }
     }
     webChromeClient = object : WebChromeClient() {
         override fun onProgressChanged(view: WebView, p: Int) { if (p >= 50) inject(view) }
     }
 }
 
+const val DOUYIN_HOME = "https://www.douyin.com/?recommend=1"
+
 object DouyinHolder {
     var web: WebView? = null
+    var bounced = 0
 }
 
 @Composable
@@ -91,7 +101,7 @@ fun DouyinPage() {
     val web = remember {
         DouyinHolder.web ?: makeWeb(ctx.applicationContext, "抖音").also {
             DouyinHolder.web = it
-            it.loadUrl("https://www.douyin.com/")
+            it.loadUrl(DOUYIN_HOME)
         }
     }
     BackHandler(enabled = web.canGoBack()) { web.goBack() }
