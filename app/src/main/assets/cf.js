@@ -368,9 +368,39 @@ if(SITE==='douyin'){
         box.addEventListener('touchend',function(ev){var dy=ev.changedTouches[0].clientY-sy;if(dy>90&&box.scrollTop<=0)close();},{passive:true});}
       return true;
     };
+    // 评论：自己拉评论接口（页面自带签名），用自己的半屏面板显示并过屏蔽词；点外面或下拉收起
+    var cmSheet=function(vid){
+      var mask=document.getElementById('cf-cm-mask'),sh=document.getElementById('cf-cm');
+      if(!mask){mask=document.createElement('div');mask.id='cf-cm-mask';mask.setAttribute('data-cf-cm','1');mask.style.cssText='position:fixed;inset:0;z-index:2147482999;background:rgba(0,0,0,.45)';document.body.appendChild(mask);
+        sh=document.createElement('div');sh.id='cf-cm';sh.setAttribute('data-cf-cm','1');sh.style.cssText='position:fixed;left:0;right:0;bottom:0;height:68vh;z-index:2147483000;background:#161823;color:#eee;border-radius:16px 16px 0 0;overflow:auto;padding:14px 16px 40px;box-sizing:border-box;font-size:14px;line-height:1.6';document.body.appendChild(sh);
+        var close=function(){mask.style.display='none';sh.style.display='none';};
+        mask.onclick=function(ev){ev.stopPropagation();close();};
+        var sy=0;sh.addEventListener('touchstart',function(ev){sy=ev.touches[0].clientY;},{passive:true});
+        sh.addEventListener('touchend',function(ev){if(ev.changedTouches[0].clientY-sy>90&&sh.scrollTop<=0)close();},{passive:true});}
+      mask.style.display='block';sh.style.display='block';sh.scrollTop=0;sh.innerHTML='<div style="text-align:center;color:#999;padding:20px">加载评论…</div>';
+      var cursor=0,busy=false,shown=0,blocked=0;
+      var load=function(){if(busy||cursor<0)return;busy=true;
+        var x=new XMLHttpRequest();x.open('GET','/aweme/v1/web/comment/list/?device_platform=webapp&aid=6383&channel=channel_pc_web&aweme_id='+vid+'&cursor='+cursor+'&count=20&item_type=0');x.withCredentials=true;
+        x.onload=function(){busy=false;var d;try{d=JSON.parse(x.responseText);}catch(e){d=null;}
+          if(!d){sh.innerHTML='<div style="text-align:center;color:#999;padding:20px">评论加载失败（可能要先登录抖音）</div>';cursor=-1;return;}
+          if(cursor===0)sh.innerHTML='<div id="cf-cm-h" style="text-align:center;color:#aaa;font-size:13px;margin-bottom:8px"></div>';
+          (d.comments||[]).forEach(function(c){var t=c.text||'',u=(c.user&&c.user.nickname)||'';
+            if(hitAuthor(u)||hitText(t)){blocked++;return;}shown++;
+            var el=document.createElement('div');el.style.cssText='padding:10px 0;border-bottom:1px solid rgba(255,255,255,.06)';
+            el.innerHTML='<div style="color:#8a8b91;font-size:12px"></div><div></div><div style="color:#8a8b91;font-size:12px"></div>';
+            el.children[0].textContent=u;el.children[1].textContent=t;el.children[2].textContent=(c.digg_count?('♥ '+c.digg_count+'  '):'')+(c.reply_comment_total?(c.reply_comment_total+' 条回复'):'');sh.appendChild(el);});
+          var h=document.getElementById('cf-cm-h');if(h)h.textContent=(d.total||shown)+' 条评论'+(blocked?(' · 已过滤 '+blocked):'');
+          cursor=d.has_more?d.cursor:-1;};
+        x.onerror=function(){busy=false;cursor=-1;sh.innerHTML='<div style="text-align:center;color:#999;padding:20px">评论加载失败</div>';};x.send();};
+      sh.onscroll=function(){if(sh.scrollTop+sh.clientHeight>sh.scrollHeight-200)load();};
+      load();
+    };
     document.addEventListener('click',function(e){
       var c=e.target&&e.target.closest&&e.target.closest('[data-e2e="feed-comment-icon"]');if(!c)return;
-      var n=0;var t=setInterval(function(){n++;if(cmOpen()||n>12)clearInterval(t);},250);
+      var av=c.closest('[data-e2e="feed-active-video"]')||document.querySelector('[data-e2e="feed-active-video"]');
+      var vid=av&&(av.getAttribute('data-e2e-vid')||(av.querySelector('[data-e2e-vid]')||{getAttribute:function(){return null}}).getAttribute('data-e2e-vid'));
+      if(!vid){var m=location.href.match(/modal_id=(\d+)/)||location.href.match(/video\/(\d+)/);vid=m&&m[1];}
+      if(!vid)return;e.stopPropagation();e.preventDefault();cmSheet(vid);
     },true);
     document.addEventListener('touchstart',function(e){y0=e.touches[0].clientY;x0=e.touches[0].clientX;t0=Date.now();},{passive:true});
     // 推荐流里自己接管上下滑，禁止网页原生滚动（否则一滑同时滚动+切视频，乱跳）
