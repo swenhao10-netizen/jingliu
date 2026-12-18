@@ -163,7 +163,15 @@ private val LOGIN = listOf(
 fun LoginPage(site: Int) {
     val ctx = LocalContext.current
     val (name, url, key) = LOGIN[site]
-    val web = remember { makeWeb(ctx, name) }
+    val web = remember {
+        makeWeb(ctx, name).also {
+            // 知乎登录页桌面版在手机上表单会被挤出屏幕，改用手机版
+            if (name == "知乎") {
+                it.settings.userAgentString = android.webkit.WebSettings.getDefaultUserAgent(ctx).replace("; wv", "")
+                it.settings.useWideViewPort = false
+            }
+        }
+    }
     var progress by remember { mutableIntStateOf(0) }
     remember {
         web.webChromeClient = object : WebChromeClient() {
