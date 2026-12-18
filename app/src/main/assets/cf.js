@@ -349,26 +349,6 @@ if(SITE==='douyin'){
       var d=document.querySelector('[data-e2e="feed-active-video"] [data-e2e="video-desc"]');var e=d;
       while(e&&e.getAttribute&&e.getAttribute('data-e2e')!=='feed-active-video'){var cs=getComputedStyle(e);if(cs.position==='absolute'&&cs.bottom!=='auto'){if(!e.__cfB){e.__cfB=1;e.style.setProperty('bottom','14px','important');}break;}e=e.parentElement;}
     },1000);
-    // 评论区：桌面版把评论放在视频右侧（被挤出屏幕），改成从下往上的半屏面板
-    var cmOpen=function(){
-      var list=document.querySelector('[data-e2e="comment-list"]')||[].find.call(document.querySelectorAll('div,span'),function(x){return x.children.length===0&&/^全部评论|^评论\(|^\d+条评论/.test((x.textContent||'').trim());});
-      if(!list)return false;var e=list,box=null;
-      var vid=document.querySelector('[data-e2e="feed-active-video"] video');
-      // 评论面板 = 包含评论列表、但不包含当前视频的最大那层
-      while(e&&e!==document.body){if(vid&&e.contains(vid))break;box=e;e=e.parentElement;}
-      box=box||list;box.setAttribute('data-cf-cm','1');
-      box.style.cssText+=';position:fixed!important;left:0!important;right:0!important;top:32vh!important;bottom:0!important;width:100vw!important;max-width:100vw!important;height:68vh!important;z-index:2147483000!important;background:#161823!important;border-radius:16px 16px 0 0!important;overflow:auto!important;transform:none!important;display:block!important;visibility:visible!important;opacity:1!important';
-      // 上方视频区压暗，点一下就收起；面板顶部往下拉也收起（像手机抖音）
-      var mask=document.getElementById('cf-cm-mask');
-      if(!mask){mask=document.createElement('div');mask.id='cf-cm-mask';mask.setAttribute('data-cf-cm','1');mask.style.cssText='position:fixed;left:0;right:0;top:0;height:32vh;z-index:2147482999;background:rgba(0,0,0,.45)';document.body.appendChild(mask);}
-      mask.style.display='block';
-      var close=function(){box.style.setProperty('display','none','important');mask.style.display='none';};
-      mask.onclick=function(ev){ev.stopPropagation();ev.preventDefault();close();};
-      if(!box.__cfDrag){box.__cfDrag=1;var sy=0;
-        box.addEventListener('touchstart',function(ev){sy=ev.touches[0].clientY;},{passive:true});
-        box.addEventListener('touchend',function(ev){var dy=ev.changedTouches[0].clientY-sy;if(dy>90&&box.scrollTop<=0)close();},{passive:true});}
-      return true;
-    };
     // 评论：自己拉评论接口（页面自带签名），用自己的半屏面板显示并过屏蔽词；点外面或下拉收起
     var cmSheet=function(vid){
       var mask=document.getElementById('cf-cm-mask'),sh=document.getElementById('cf-cm');

@@ -111,7 +111,8 @@ object DouyinHolder {
         val w = web ?: return
         if (on) {
             w.onResume()
-            w.evaluateJavascript("window.__cfBg=0;var v=document.querySelector('[data-e2e=\"feed-active-video\"] video');if(v){v.muted=false;v.play&&v.play();}", null)
+            val unmute = if (Rules.prefs.getBoolean("dyUnmute", true)) "v.muted=false;" else ""
+            w.evaluateJavascript("window.__cfBg=0;var v=document.querySelector('[data-e2e=\"feed-active-video\"] video');if(v){" + unmute + "v.play&&v.play();}", null)
         } else {
             w.evaluateJavascript("window.__cfBg=1;document.querySelectorAll('video').forEach(function(v){v.muted=true;v.pause();});", null)
             w.onPause()
