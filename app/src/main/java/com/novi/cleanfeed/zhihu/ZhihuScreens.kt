@@ -63,18 +63,8 @@ import com.novi.cleanfeed.ui.glass
 import com.novi.cleanfeed.ui.Body
 import com.novi.cleanfeed.ui.Collapsible
 import com.novi.cleanfeed.ui.Theme
-import com.novi.cleanfeed.ui.Accent
 import com.novi.cleanfeed.rules.Rules
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.navigationBarsPadding
-import androidx.compose.foundation.layout.Row
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.Alignment
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.fillMaxSize
 import kotlinx.coroutines.launch
 
 class ZFeed(val loader: suspend (next: String?) -> ZPage<ZItem>) {
