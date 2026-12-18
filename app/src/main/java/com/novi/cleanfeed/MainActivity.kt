@@ -127,7 +127,7 @@ fun Root() {
             GlassBackdrop(Modifier.layerBackdrop(backdrop))
             androidx.compose.runtime.SideEffect { Theme.immersive = tab == 2 }
             Column(Modifier.fillMaxSize().then(if (tab == 2) Modifier else Modifier.statusBarsPadding())) {
-                Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(BarsScroll)) {
+                Box(Modifier.weight(1f).fillMaxWidth().then(if (tab == 2) Modifier.navigationBarsPadding().padding(bottom = com.novi.cleanfeed.ui.TAB_BAR_SPACE) else Modifier).nestedScroll(BarsScroll)) {
                     when (tab) {
                         0 -> ZhihuHome()
                         1 -> BiliHome()
@@ -135,48 +135,15 @@ fun Root() {
                         else -> SettingsScreen()
                     }
                 }
-                // 抖音页：贴底纯黑窄条，视频接在上面（像手机抖音）
-                if (tab == 2) Row(
-                    Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black).navigationBarsPadding().height(50.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    TABS.forEachIndexed { i, name ->
-                        Column(
-                            Modifier.weight(1f).fillMaxHeight().clickable { tab = i; Bars.visible = true; Rules.prefs.edit().putInt("lastTab", i).apply() },
-                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
-                        ) {
-                            Text(TAB_ICONS[i], color = if (i == tab) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0x99FFFFFF), fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                            Text(name, color = if (i == tab) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0x99FFFFFF), fontSize = 10.sp)
-                        }
-                    }
-                }
             }
-            // 液态玻璃胶囊底栏（知行同款），浮在内容上
-            val selState = rememberUpdatedState(tab)
-            val sel = remember { { selState.value } }
+            // 深色磨砂悬浮底栏：所有页面同一个样式
             androidx.compose.animation.AnimatedVisibility(
-                visible = tab != 2 && (Bars.shown || tab == 3),
+                visible = tab >= 2 || Bars.shown,
                 enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-            Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 20.dp, end = 20.dp, bottom = 8.dp)) {
-                LiquidBottomTabs(
-                    selectedTabIndex = sel,
-                    onTabSelected = { tab = it; Bars.visible = true; Rules.prefs.edit().putInt("lastTab", it).apply() },
-                    backdrop = backdrop,
-                    tabsCount = TABS.size,
-                    accentColor = TAB_COLORS[tab],
-                    isLightTheme = false,
-                ) {
-                    TABS.forEachIndexed { i, name ->
-                        LiquidBottomTab(onClick = { tab = i; Rules.prefs.edit().putInt("lastTab", i).apply() }) {
-                            Text(TAB_ICONS[i], color = if (i == tab) TAB_COLORS[i] else Txt, fontSize = 17.sp, fontWeight = FontWeight.Bold)
-                            Text(name, color = if (i == tab) TAB_COLORS[i] else Txt, fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
+                com.novi.cleanfeed.ui.FloatingTabBar(TABS, tab) { tab = it; Bars.visible = true; Rules.prefs.edit().putInt("lastTab", it).apply() }
             }
             // 二级页面盖在上面，返回键退出
             Nav.stack.lastOrNull()?.let { s ->

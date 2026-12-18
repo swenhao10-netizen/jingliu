@@ -260,7 +260,7 @@ function styles(){zhihuDark();
     viewport();
     var s=BASE+(SITE==='zhihu'?ZHIHU:SITE==='bili'?BILI:SITE==='douyin'?DOUYIN:'');
     if(SITE==='zhihu'&&/signin|signup|login/.test(location.pathname+location.search))s+='.SignFlowHomepage,.SignFlowHomepage-content,.SignContainer-content,.SignContainer-inner,.SignFlow,.SignFlowHomepage-content>div{width:100%!important;max-width:100%!important;min-width:0!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}.SignContainer-content,.SignFlowHomepage-content{display:flex!important;flex-direction:column!important}[class*=Qrcode],[class*=qrcode],.SignFlowHomepage-footer{display:none!important}';
-    if(SITE==='douyin'&&location.pathname==='/')s+='.xgplayer-controls,.xgplayer-progress{display:none!important}'+(C.dyDm?'':'.xgplayer-danmu,xg-danmu,.danmu{display:none!important}')+'#douyin-header{display:none!important}#douyin-right-container{top:0!important;padding-top:0!important;margin-top:0!important}#slidelist,#sliderVideo,[data-e2e="slideList"]{top:0!important;margin-top:0!important}';
+    if(SITE==='douyin'&&location.pathname==='/')s+='.xgplayer-controls,.xgplayer-progress{display:none!important}html,body,#root,#douyin-right-container,#slidelist,[data-e2e="feed-active-video"],[data-e2e="feed-video"],.slider-video,.playerContainer{background:#000!important}'+(C.dyDm?'':'.xgplayer-danmu,xg-danmu,.danmu{display:none!important}')+'#douyin-header{display:none!important}#douyin-right-container{top:0!important;padding-top:0!important;margin-top:0!important}#slidelist,#sliderVideo,[data-e2e="slideList"]{top:0!important;margin-top:0!important}';
     if(SITE==='bili'&&/^\/([A-Za-z-]+\/)?(video|bangumi)\//.test(location.pathname))s+='#biliMainHeader,.bili-header.fixed-header{display:none!important}.video-container-v1,.left-container{padding-top:0!important;margin-top:0!important}';
     css('cf-adapt',true,s+fontScale());
     if(SITE!=='douyin')squeeze();
@@ -327,6 +327,23 @@ if(SITE==='douyin'){
     // 去掉控制条后，把底部作者/文案往下放
     setInterval(function(){
       if(!inFeed())return;
+      var av=document.querySelector('[data-e2e="feed-active-video"]');
+      if(av){
+        // 去掉 AI 按钮
+        [].forEach.call(document.querySelectorAll('[data-e2e="feed-active-video"] *'),function(x){
+          if(x.__cfAi||x.children.length>2)return;var t=(x.innerText||'').trim();
+          if(t==='AI'||/AI/.test(x.getAttribute('aria-label')||'')||/(^|[-_ ])ai([-_ ]|$)/i.test(String(x.className))){
+            var b=x;for(var k=0;k<4&&b.parentElement&&b.parentElement.getBoundingClientRect().width<90;k++)b=b.parentElement;
+            b.style.setProperty('display','none','important');x.__cfAi=1;}
+        });
+        // 去掉底部遮罩条（控制条去掉后露出来的那块颜色）
+        var vh=window.innerHeight;
+        [].forEach.call(av.querySelectorAll('div,xg-bar,xg-mask'),function(x){
+          if(x.__cfM)return;var r=x.getBoundingClientRect();
+          if(r.width>=window.innerWidth*0.9&&r.height>20&&r.height<260&&r.bottom>=vh-4&&!(x.innerText||'').trim()&&!x.querySelector('video,img,canvas')){
+            x.style.setProperty('background','transparent','important');x.style.setProperty('backdrop-filter','none','important');x.__cfM=1;}
+        });
+      }
       var d=document.querySelector('[data-e2e="feed-active-video"] [data-e2e="video-desc"]');var e=d;
       while(e&&e.getAttribute&&e.getAttribute('data-e2e')!=='feed-active-video'){var cs=getComputedStyle(e);if(cs.position==='absolute'&&cs.bottom!=='auto'){if(!e.__cfB){e.__cfB=1;e.style.setProperty('bottom','14px','important');}break;}e=e.parentElement;}
     },1000);
