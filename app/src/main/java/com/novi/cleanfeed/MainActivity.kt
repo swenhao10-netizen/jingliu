@@ -89,6 +89,22 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge()
         Rules.init(this)
+        // 闪退时把错误存下来，下次打开弹出来，方便发给我
+        val crashFile = java.io.File(filesDir, "crash.txt")
+        val old = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { t, e ->
+            runCatching { crashFile.writeText(android.util.Log.getStackTraceString(e).take(6000)) }
+            old?.uncaughtException(t, e)
+        }
+        if (crashFile.exists()) {
+            val txt = crashFile.readText(); crashFile.delete()
+            android.app.AlertDialog.Builder(this).setTitle("上次闪退了，截图发给 Hark")
+                .setMessage(txt.take(1500))
+                .setPositiveButton("复制") { _, _ ->
+                    (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager)
+                        .setPrimaryClip(android.content.ClipData.newPlainText("crash", txt))
+                }.setNegativeButton("关闭", null).show()
+        }
         Theme.load()
         // 一打开就在后台预加载抖音，切过去不用等
         if (Rules.prefs.getBoolean("dyPreload", true)) com.novi.cleanfeed.douyin.DouyinHolder.preload(applicationContext)
