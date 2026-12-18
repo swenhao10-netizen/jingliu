@@ -43,7 +43,7 @@ fun Modifier.glass(shape: Shape = RoundedCornerShape(16.dp), tint: Color? = null
         effects = {
             vibrancy()
             blur(blurDp.dp.toPx())
-            lens(lensDp.dp.toPx(), (lensDp * 2).dp.toPx())
+            if (lensDp > 0f) lens(lensDp.dp.toPx(), (lensDp * 2).dp.toPx())
         },
         onDrawSurface = { drawRect(fill) },
     )

@@ -206,7 +206,7 @@ fun HeaderOverlay(header: @Composable () -> Unit, content: @Composable (androidx
             Modifier.fillMaxWidth()
                 .onSizeChanged { h = it.height }
                 .graphicsLayer { translationY = off }
-                .glass(androidx.compose.ui.graphics.RectangleShape, if (Theme.dark) Color(0x99101014) else Color(0xB3F4F5F8), blurDp = 24f, lensDp = 4f),
+                .glass(RoundedCornerShape(bottomStart = 18.dp, bottomEnd = 18.dp), if (Theme.dark) Color(0x99101014) else Color(0xB3F4F5F8), blurDp = 24f, lensDp = 0f),
         ) { header() }
     }
 }
