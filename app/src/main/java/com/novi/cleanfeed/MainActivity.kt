@@ -1,5 +1,6 @@
 package com.novi.cleanfeed
 
+import androidx.compose.foundation.layout.height
 import android.os.Bundle
 import android.webkit.CookieManager
 import androidx.activity.ComponentActivity
@@ -53,6 +54,8 @@ import com.novi.cleanfeed.ui.Theme
 import com.novi.cleanfeed.ui.Bars
 import com.novi.cleanfeed.ui.BarsScroll
 import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.Arrangement
 import com.novi.cleanfeed.ui.Sub
 import com.novi.cleanfeed.ui.ZhihuBlue
 import com.novi.cleanfeed.ui.BiliPink
@@ -124,7 +127,7 @@ fun Root() {
             GlassBackdrop(Modifier.layerBackdrop(backdrop))
             androidx.compose.runtime.SideEffect { Theme.immersive = tab == 2 }
             Column(Modifier.fillMaxSize().then(if (tab == 2) Modifier else Modifier.statusBarsPadding())) {
-                Box(Modifier.weight(1f).fillMaxWidth().padding(bottom = if (tab == 2) 84.dp else 0.dp).nestedScroll(BarsScroll)) {
+                Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(BarsScroll)) {
                     when (tab) {
                         0 -> ZhihuHome()
                         1 -> BiliHome()
@@ -132,12 +135,27 @@ fun Root() {
                         else -> SettingsScreen()
                     }
                 }
+                // 抖音页：贴底纯黑窄条，视频接在上面（像手机抖音）
+                if (tab == 2) Row(
+                    Modifier.fillMaxWidth().background(androidx.compose.ui.graphics.Color.Black).navigationBarsPadding().height(50.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    TABS.forEachIndexed { i, name ->
+                        Column(
+                            Modifier.weight(1f).fillMaxHeight().clickable { tab = i; Bars.visible = true; Rules.prefs.edit().putInt("lastTab", i).apply() },
+                            horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+                        ) {
+                            Text(TAB_ICONS[i], color = if (i == tab) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0x99FFFFFF), fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                            Text(name, color = if (i == tab) androidx.compose.ui.graphics.Color.White else androidx.compose.ui.graphics.Color(0x99FFFFFF), fontSize = 10.sp)
+                        }
+                    }
+                }
             }
             // 液态玻璃胶囊底栏（知行同款），浮在内容上
             val selState = rememberUpdatedState(tab)
             val sel = remember { { selState.value } }
             androidx.compose.animation.AnimatedVisibility(
-                visible = Bars.shown || tab >= 2,
+                visible = tab != 2 && (Bars.shown || tab == 3),
                 enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),

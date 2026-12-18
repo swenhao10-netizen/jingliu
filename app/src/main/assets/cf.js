@@ -339,8 +339,15 @@ if(SITE==='douyin'){
       while(e&&e!==document.body){if(vid&&e.contains(vid))break;box=e;e=e.parentElement;}
       box=box||list;box.setAttribute('data-cf-cm','1');
       box.style.cssText+=';position:fixed!important;left:0!important;right:0!important;top:32vh!important;bottom:0!important;width:100vw!important;max-width:100vw!important;height:68vh!important;z-index:2147483000!important;background:#161823!important;border-radius:16px 16px 0 0!important;overflow:auto!important;transform:none!important;display:block!important;visibility:visible!important;opacity:1!important';
-      var x=document.getElementById('cf-cm-x');if(!x){x=document.createElement('div');x.id='cf-cm-x';x.setAttribute('data-cf-cm','1');x.textContent='\u2715 \u5173\u95ed\u8bc4\u8bba';x.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:calc(32vh - 44px);z-index:2147483001;color:#fff;background:rgba(0,0,0,.6);padding:8px 16px;border-radius:20px;font-size:14px';document.body.appendChild(x);}
-      x.style.display='block';x.onclick=function(){box.removeAttribute('data-cf-cm');box.style.position='';box.style.top='';box.style.left='';box.style.height='';box.style.zIndex='';box.style.display='none';x.style.display='none';};
+      // 上方视频区压暗，点一下就收起；面板顶部往下拉也收起（像手机抖音）
+      var mask=document.getElementById('cf-cm-mask');
+      if(!mask){mask=document.createElement('div');mask.id='cf-cm-mask';mask.setAttribute('data-cf-cm','1');mask.style.cssText='position:fixed;left:0;right:0;top:0;height:32vh;z-index:2147482999;background:rgba(0,0,0,.45)';document.body.appendChild(mask);}
+      mask.style.display='block';
+      var close=function(){box.style.setProperty('display','none','important');mask.style.display='none';};
+      mask.onclick=function(ev){ev.stopPropagation();ev.preventDefault();close();};
+      if(!box.__cfDrag){box.__cfDrag=1;var sy=0;
+        box.addEventListener('touchstart',function(ev){sy=ev.touches[0].clientY;},{passive:true});
+        box.addEventListener('touchend',function(ev){var dy=ev.changedTouches[0].clientY-sy;if(dy>90&&box.scrollTop<=0)close();},{passive:true});}
       return true;
     };
     document.addEventListener('click',function(e){
