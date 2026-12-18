@@ -260,7 +260,7 @@ function styles(){zhihuDark();
     viewport();
     var s=BASE+(SITE==='zhihu'?ZHIHU:SITE==='bili'?BILI:SITE==='douyin'?DOUYIN:'');
     if(SITE==='zhihu'&&/signin|signup|login/.test(location.pathname+location.search))s+='.SignFlowHomepage,.SignFlowHomepage-content,.SignContainer-content,.SignContainer-inner,.SignFlow,.SignFlowHomepage-content>div{width:100%!important;max-width:100%!important;min-width:0!important;margin-left:0!important;margin-right:0!important;box-sizing:border-box!important}.SignContainer-content,.SignFlowHomepage-content{display:flex!important;flex-direction:column!important}[class*=Qrcode],[class*=qrcode],.SignFlowHomepage-footer{display:none!important}';
-    if(SITE==='douyin'&&location.pathname==='/')s+='#douyin-header{display:none!important}#douyin-right-container{top:0!important;padding-top:0!important;margin-top:0!important}#slidelist,#sliderVideo,[data-e2e="slideList"]{top:0!important;margin-top:0!important}';
+    if(SITE==='douyin'&&location.pathname==='/')s+='.xgplayer-controls,.xgplayer-progress{display:none!important}'+(C.dyDm?'':'.xgplayer-danmu,xg-danmu,.danmu{display:none!important}')+'#douyin-header{display:none!important}#douyin-right-container{top:0!important;padding-top:0!important;margin-top:0!important}#slidelist,#sliderVideo,[data-e2e="slideList"]{top:0!important;margin-top:0!important}';
     if(SITE==='bili'&&/^\/([A-Za-z-]+\/)?(video|bangumi)\//.test(location.pathname))s+='#biliMainHeader,.bili-header.fixed-header{display:none!important}.video-container-v1,.left-container{padding-top:0!important;margin-top:0!important}';
     css('cf-adapt',true,s+fontScale());
     if(SITE!=='douyin')squeeze();
@@ -323,7 +323,30 @@ if(SITE==='douyin'){
   }
   if(C.adapt&&!window.__cfSwipe){
     window.__cfSwipe=1;var y0=0,x0=0,t0=0;
-    var skipT=function(t){return t&&t.closest&&t.closest('[class*=comment],[class*=Comment],input,textarea,[id*=login],.semi-tabs-bar,#douyin-header');};
+    var skipT=function(t){return t&&t.closest&&t.closest('[class*=comment],[class*=Comment],[data-cf-cm],input,textarea,[id*=login],.semi-tabs-bar,#douyin-header');};
+    // 去掉控制条后，把底部作者/文案往下放
+    setInterval(function(){
+      if(!inFeed())return;
+      var d=document.querySelector('[data-e2e="feed-active-video"] [data-e2e="video-desc"]');var e=d;
+      while(e&&e.getAttribute&&e.getAttribute('data-e2e')!=='feed-active-video'){var cs=getComputedStyle(e);if(cs.position==='absolute'&&cs.bottom!=='auto'){if(!e.__cfB){e.__cfB=1;e.style.setProperty('bottom','14px','important');}break;}e=e.parentElement;}
+    },1000);
+    // 评论区：桌面版把评论放在视频右侧（被挤出屏幕），改成从下往上的半屏面板
+    var cmOpen=function(){
+      var list=document.querySelector('[data-e2e="comment-list"]')||[].find.call(document.querySelectorAll('div,span'),function(x){return x.children.length===0&&/^全部评论|^评论\(|^\d+条评论/.test((x.textContent||'').trim());});
+      if(!list)return false;var e=list,box=null;
+      var vid=document.querySelector('[data-e2e="feed-active-video"] video');
+      // 评论面板 = 包含评论列表、但不包含当前视频的最大那层
+      while(e&&e!==document.body){if(vid&&e.contains(vid))break;box=e;e=e.parentElement;}
+      box=box||list;box.setAttribute('data-cf-cm','1');
+      box.style.cssText+=';position:fixed!important;left:0!important;right:0!important;top:32vh!important;bottom:0!important;width:100vw!important;max-width:100vw!important;height:68vh!important;z-index:2147483000!important;background:#161823!important;border-radius:16px 16px 0 0!important;overflow:auto!important;transform:none!important;display:block!important;visibility:visible!important;opacity:1!important';
+      var x=document.getElementById('cf-cm-x');if(!x){x=document.createElement('div');x.id='cf-cm-x';x.setAttribute('data-cf-cm','1');x.textContent='\u2715 \u5173\u95ed\u8bc4\u8bba';x.style.cssText='position:fixed;left:50%;transform:translateX(-50%);top:calc(32vh - 44px);z-index:2147483001;color:#fff;background:rgba(0,0,0,.6);padding:8px 16px;border-radius:20px;font-size:14px';document.body.appendChild(x);}
+      x.style.display='block';x.onclick=function(){box.removeAttribute('data-cf-cm');box.style.position='';box.style.top='';box.style.left='';box.style.height='';box.style.zIndex='';box.style.display='none';x.style.display='none';};
+      return true;
+    };
+    document.addEventListener('click',function(e){
+      var c=e.target&&e.target.closest&&e.target.closest('[data-e2e="feed-comment-icon"]');if(!c)return;
+      var n=0;var t=setInterval(function(){n++;if(cmOpen()||n>12)clearInterval(t);},250);
+    },true);
     document.addEventListener('touchstart',function(e){y0=e.touches[0].clientY;x0=e.touches[0].clientX;t0=Date.now();},{passive:true});
     // 推荐流里自己接管上下滑，禁止网页原生滚动（否则一滑同时滚动+切视频，乱跳）
     document.addEventListener('touchmove',function(e){if(inFeed()&&!skipT(e.target))e.preventDefault();},{passive:false});

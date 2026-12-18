@@ -138,6 +138,7 @@ object Rules {
         o.put("dark", prefs.getBoolean("dark", true))
         o.put("noApp", true)
         o.put("skip", prefs.getBoolean("skip", true))
+        o.put("dyDm", prefs.getBoolean("dyDm", false))
         o.put("minDur", 0)
         o.put("font", 100)
         return o.toString()

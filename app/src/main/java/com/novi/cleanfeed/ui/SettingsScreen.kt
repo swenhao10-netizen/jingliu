@@ -399,6 +399,7 @@ private fun DouyinPage() {
     Header("播放")
     Group {
         PrefSwitch("dyUnmute", true, "打开就有声音", "抖音网页默认静音，开着就自动取消静音") { DouyinHolder.web?.reload() }
+        PrefSwitch("dyDm", false, "显示弹幕", "抖音的控制条已去掉，弹幕在这里开关") { DouyinHolder.web?.reload() }
         PrefSwitch("skip", true, "命中规则自动下一个") { refreshAll() }
     }
     Header("速度")
