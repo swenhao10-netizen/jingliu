@@ -125,6 +125,7 @@ class MainActivity : ComponentActivity() {
     override fun onPause() {
         super.onPause()
         CookieManager.getInstance().flush()
+        com.novi.cleanfeed.douyin.DouyinHolder.web?.evaluateJavascript("document.querySelectorAll('video').forEach(function(v){v.pause();})", null)
     }
 }
 
@@ -142,6 +143,8 @@ fun Root() {
             // 玻璃透过去看到的那层：渐变光斑背景
             GlassBackdrop(Modifier.layerBackdrop(backdrop))
             androidx.compose.runtime.SideEffect { Theme.immersive = tab == 2 }
+            // 不在抖音页时把抖音停掉、静音，回来再放
+            androidx.compose.runtime.LaunchedEffect(tab) { com.novi.cleanfeed.douyin.DouyinHolder.setActive(tab == 2) }
             Column(Modifier.fillMaxSize().then(if (tab == 2) Modifier else Modifier.statusBarsPadding())) {
                 Box(Modifier.weight(1f).fillMaxWidth().then(if (tab == 2) Modifier.navigationBarsPadding().padding(bottom = com.novi.cleanfeed.ui.TAB_BAR_SPACE) else Modifier).nestedScroll(BarsScroll)) {
                     when (tab) {

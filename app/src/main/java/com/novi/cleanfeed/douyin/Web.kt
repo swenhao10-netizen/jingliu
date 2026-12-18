@@ -68,7 +68,8 @@ fun makeWeb(ctx: Context, site: String): WebView = WebView(ctx).apply {
     fun inject(v: WebView) {
         // 同一页面只注入一次完整脚本；之后只在设置变化时调用 __cfReload
         v.evaluateJavascript("window.__cf=${Rules.webConfigJson()};if(!window.__cfLoaded){window.__cfLoaded=1;$js}", null)
-        if (site == "抖音" && Rules.prefs.getBoolean("dyUnmute", true)) v.evaluateJavascript(UNMUTE_JS, null)
+        if (site == "抖音" && Rules.prefs.getBoolean("dyUnmute", true) && DouyinHolder.active) v.evaluateJavascript(UNMUTE_JS, null)
+        if (site == "抖音" && !DouyinHolder.active) v.evaluateJavascript("document.querySelectorAll('video').forEach(function(x){x.muted=true;x.pause();})", null)
     }
     webViewClient = object : WebViewClient() {
         override fun shouldOverrideUrlLoading(view: WebView, req: WebResourceRequest): Boolean {
@@ -103,8 +104,21 @@ object DouyinHolder {
     var web: WebView? = null
     var bounced = 0
 
+    var active = false
+    fun setActive(on: Boolean) {
+        active = on
+        val w = web ?: return
+        if (on) {
+            w.onResume()
+            w.evaluateJavascript("window.__cfBg=0;var v=document.querySelector('[data-e2e=\"feed-active-video\"] video');if(v){v.muted=false;v.play&&v.play();}", null)
+        } else {
+            w.evaluateJavascript("window.__cfBg=1;document.querySelectorAll('video').forEach(function(v){v.muted=true;v.pause();});", null)
+            w.onPause()
+        }
+    }
+
     fun preload(ctx: Context) {
-        if (web == null) web = makeWeb(ctx, "抖音").also { it.loadUrl(DOUYIN_HOME) }
+        if (web == null) web = makeWeb(ctx, "抖音").also { it.loadUrl(DOUYIN_HOME); if (!active) it.onPause() }
     }
 }
 
@@ -116,7 +130,7 @@ private val BLOCK_PARTS = listOf("slardar", "apmplus", "-tracking.", "frontier-"
 
 /** 抖音默认静音：前 20 秒内发现静音就打开声音 */
 private const val UNMUTE_JS = "(function(){if(window.__cfUnmute)return;window.__cfUnmute=1;var n=0;var t=setInterval(function(){n++;" +
-    "document.querySelectorAll('video').forEach(function(v){if(v.muted){v.muted=false;if(v.volume===0)v.volume=1;}});" +
+    "if(window.__cfBg)return;document.querySelectorAll('video').forEach(function(v){if(v.muted){v.muted=false;if(v.volume===0)v.volume=1;}});" +
     "var b=document.querySelector('.xgplayer-volume[data-state=\"mute\"],.xgplayer-volume.xgplayer-volume-muted');if(b){b.click();}" +
     "if(n>20)clearInterval(t);},1000);})()"
 
