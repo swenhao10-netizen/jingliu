@@ -14,6 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.withPermit
 import org.json.JSONArray
 import org.json.JSONObject
 import java.time.LocalDate
@@ -94,31 +95,59 @@ object Daily {
         loading = true; error = null
         try {
             val seen = JSONArray(p.getString("dailySeen", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toHashSet() }
+            val zq = kotlinx.coroutines.sync.Semaphore(2)
+            val bq = kotlinx.coroutines.sync.Semaphore(2)
             val pool = coroutineScope {
                 val jobs = ArrayList<kotlinx.coroutines.Deferred<List<Pick>>>()
-                jobs += async { safe { zhFollow() } }
-                if (BiliPlayer.loggedIn()) jobs += async { safe { BiliApi.followVideos().mapNotNull { v -> scoreB(v, true)?.let { (s, r) -> Pick(classify(v.title + " " + v.desc), s, r, b = v) } } } }
+                jobs += async { zq.withPermit { safe { zhFollow() } } }
+                if (BiliPlayer.loggedIn()) jobs += async { bq.withPermit { safe { BiliApi.followVideos().mapNotNull { v -> scoreB(v, true)?.let { (s, r) -> Pick(classify(v.title + " " + v.desc), s, r, b = v) } } } } }
                 WORDS.forEachIndexed { ci, ws -> ws.forEach { w ->
-                    jobs += async { safe { ZhihuApi.search(w, null).items.mapNotNull { z -> scoreZ(z)?.let { (s, r) -> Pick(ci, s, r, z = z) } } } }
-                    jobs += async { safe { BiliApi.search(w, 1).mapNotNull { v -> scoreB(v, false)?.let { (s, r) -> Pick(ci, s, r, b = v) } } } }
+                    jobs += async { zq.withPermit { safe { zhSearch(w, ci) } } }
+                    for (pg in 1..2) jobs += async { bq.withPermit { safe { BiliApi.search(w, pg).mapNotNull { v -> scoreB(v, false)?.let { (s, r) -> Pick(ci, s, r, b = v) } } } } }
                 } }
                 jobs.awaitAll().flatten()
             }
             val uniq = pool.filter { it.key !in seen }.groupBy { it.key }.map { (_, v) -> v.maxBy { it.score } }
-            val out = ArrayList<Pick>()
+            val total = CATS.indices.sumOf { quota(it) }
+            val chosen = LinkedHashSet<Pick>()
             for (ci in CATS.indices) {
-                val inCat = uniq.filter { it.cat == ci }.sortedByDescending { it.score }
+                val inCat = uniq.filter { it.cat == ci }
                 val q = quota(ci)
-                val zs = inCat.filter { it.z != null }; val bs = inCat.filter { it.b != null }
-                val chosen = (zs.take((q + 1) / 2) + bs.take(q / 2)).toMutableList()
-                inCat.forEach { if (chosen.size < q && it !in chosen) chosen += it }
-                out += chosen
+                val zs = inCat.filter { it.z != null }.sortedByDescending { it.score }
+                val bs = inCat.filter { it.b != null }.sortedByDescending { it.score }
+                val c = (zs.take((q + 1) / 2) + bs.take(q / 2)).toMutableList()
+                (zs + bs).sortedByDescending { it.score }.forEach { if (c.size < q && it !in c) c += it }
+                chosen += c
             }
-            out.sortByDescending { it.score }
+            val rest = uniq.filter { it !in chosen }
+            val rz = rest.filter { it.z != null }.sortedByDescending { it.score }.iterator()
+            val rb = rest.filter { it.b != null }.sortedByDescending { it.score }.iterator()
+            while (chosen.size < total && (rz.hasNext() || rb.hasNext())) {
+                val zc = chosen.count { it.z != null }
+                chosen += if ((zc * 2 < chosen.size && rz.hasNext()) || !rb.hasNext()) rz.next() else rb.next()
+            }
+            val zl = chosen.filter { it.z != null }.sortedByDescending { it.score }
+            val bl = chosen.filter { it.b != null }.sortedByDescending { it.score }
+            val out = ArrayList<Pick>()
+            for (i in 0 until maxOf(zl.size, bl.size)) {
+                if (i < zl.size) out += zl[i]
+                if (i < bl.size) out += bl[i]
+            }
             if (out.isEmpty()) throw RuntimeException(if (pool.isEmpty()) "知乎和 B 站都没拉到内容，检查网络或登录" else "今天没有够格的新内容")
             picks.clear(); picks.addAll(out); day = today()
             save(out, seen)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "生成失败" } finally { loading = false }
+    }
+
+    private suspend fun zhSearch(w: String, ci: Int): List<Pick> {
+        val out = ArrayList<Pick>()
+        var next: String? = null
+        repeat(2) {
+            val pg = ZhihuApi.search(w, next)
+            pg.items.forEach { z -> scoreZ(z)?.let { (s, r) -> out += Pick(ci, s, r, z = z) } }
+            next = pg.next ?: return out
+        }
+        return out
     }
 
     private suspend fun zhFollow(): List<Pick> {
