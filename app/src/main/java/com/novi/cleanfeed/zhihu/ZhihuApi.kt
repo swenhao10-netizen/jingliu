@@ -116,12 +116,25 @@ object ZhihuApi {
     suspend fun recommend(next: String?): ZPage<ZItem> =
         parseFeedPage(get(next ?: "https://www.zhihu.com/api/v3/feed/topstory/recommend?desktop=true&limit=10"))
 
-    /** 关注流：只看关注的人的动态，质量由关注名单决定（需登录） */
-    suspend fun follow(next: String?): ZPage<ZItem> =
-        parseFeedPage(get(next ?: "https://www.zhihu.com/api/v3/feed/topstory/follow?desktop=true&limit=10"))
+    /** 关注流：关注的人的动态（发布/赞同），接口是 moments，不是 feed/topstory/follow */
+    suspend fun following(next: String?): ZPage<ZItem> =
+        parseFeedPage(get(next ?: "https://www.zhihu.com/api/v3/moments?limit=10&desktop=true"))
 
-    /** 话题流：按话题关键词走搜索接口，只拉定好的话题 */
-    suspend fun topic(word: String, next: String?): ZPage<ZItem> = search(word, next)
+    /** 话题精选：按话题词逐个搜索聚合，按赞同排序；复用已验通的 search 解析，不依赖话题 ID */
+    val topicWords = listOf("计算机网络", "Linux", "Java", "人工智能", "搞钱副业", "心理学", "历史", "健身增肌", "AIGC短视频")
+
+    suspend fun topics(next: String?): ZPage<ZItem> {
+        if (next != null) return ZPage(emptyList(), null)
+        val all = ArrayList<ZItem>()
+        for (w in topicWords) {
+            try { all.addAll(search(w, null).items) }
+            catch (e: kotlinx.coroutines.CancellationException) { throw e }
+            catch (e: Exception) { /* 单个话题失败不拖垮整页 */ }
+        }
+        if (all.isEmpty()) throw RuntimeException("话题加载失败")
+        val dedup = all.distinctBy { it.type + it.id }.sortedByDescending { it.voteup }
+        return ZPage(dedup, null)
+    }
 
     suspend fun hot(): ZPage<ZItem> =
         parseFeedPage(get("https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total?limit=50&mobile=true")).let { ZPage(it.items, null) }
