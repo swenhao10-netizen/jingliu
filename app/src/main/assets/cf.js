@@ -60,6 +60,8 @@ function scanCards(){
     if(card.parentElement&&card.parentElement.closest('[data-cf-done]'))return; // 外层已判过
     var why=judge(card,false); if(why===undefined)return;
     card.dataset.cfDone='1';
+    // 抖音推荐流是按序号平移的整屏滑块，藏掉一格会让后面全部错位成黑屏；推荐流只交给自动跳过处理
+    if(why&&SITE==='douyin'&&card.matches('[data-e2e="feed-item"]')&&!/jingxuan|search|user\//.test(location.pathname))return;
     if(why){hide(card.closest('.feed-card')||card);report(why,card.innerText);}
   });
   if(C.scope==='all'){
