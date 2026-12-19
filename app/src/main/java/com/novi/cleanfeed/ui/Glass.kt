@@ -80,7 +80,6 @@ fun GlassBackdrop(modifier: Modifier = Modifier) {
                     }
                 }
             }
-            }
         }
     }
 }
