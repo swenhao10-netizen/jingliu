@@ -154,15 +154,15 @@ fun SettingsScreen() {
         }
         Spacer(Modifier.height(16.dp))
         Group {
-            NavRow("👤", Accent, "账号", "登录知乎、B站、抖音") { Nav.go(Screen.Settings("account")) }
+            NavRow("👤", Accent, "账号", "登录知乎、B站") { Nav.go(Screen.Settings("account")) }
             NavRow("🛡", Color(0xFF30D158), "屏蔽规则", "分类词库、自定义、白名单、范围") { Nav.go(Screen.Settings("rules")) }
-            NavRow("🎨", Color(0xFFBF5AF2), "外观", "白天/黑夜、主题色、背景、滑动隐藏栏") { Nav.go(Screen.Settings("look")) }
+            NavRow("🎨", Color(0xFFBF5AF2), "外观", "白天/黑夜、配色、背景、滑动隐藏栏") { Nav.go(Screen.Settings("look")) }
         }
         Spacer(Modifier.height(12.dp))
         Group {
             NavRow("知", ZhihuBlue, "知乎", "正文字号、最少赞同、隐藏文章") { Nav.go(Screen.Settings("zhihu")) }
             NavRow("B", BiliPink, "B站", "画质倍速、弹幕、字幕、推荐过滤") { Nav.go(Screen.Settings("bili")) }
-            NavRow("★", Accent, "今日精选", "每栏条数") { Nav.go(Screen.Settings("daily")) }
+            NavRow("★", Accent, "今日精选", "条数") { Nav.go(Screen.Settings("daily")) }
         }
         Spacer(Modifier.height(12.dp))
         Group { NavRow("ℹ", Sub, "关于", "版本、开源许可") { Nav.go(Screen.Settings("about")) } }
@@ -170,10 +170,9 @@ fun SettingsScreen() {
     }
 }
 
-/** 今日精选：每栏条数，改完下拉精选页重新挑 */
 @Composable
 private fun DailyPrefs() {
-    Header("每栏条数（合计 ${(0..3).sumOf { com.novi.cleanfeed.daily.Daily.quota(it) }}）")
+    Header("每栏条数")
     Group {
         com.novi.cleanfeed.daily.Daily.CATS.forEachIndexed { i, name ->
             var v by remember { mutableFloatStateOf(com.novi.cleanfeed.daily.Daily.quota(i).toFloat()) }
@@ -183,7 +182,6 @@ private fun DailyPrefs() {
             }
         }
     }
-    Text("改完回到精选页下拉，按新条数重新挑。内容不够格时宁可少，不凑数。", color = Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
 }
 
 /** 设置二级页 */
@@ -216,7 +214,7 @@ fun SettingsPage(page: String) {
 private fun AccountPage() {
     Header("点一项去登录或切换账号")
     Group {
-        listOf(Triple("知乎", ZhihuBlue, "z_c0"), Triple("B站", BiliPink, "SESSDATA"), Triple("抖音", DouyinRed, "sessionid")).forEachIndexed { i, (n, c, k) ->
+        listOf(Triple("知乎", ZhihuBlue, "z_c0"), Triple("B站", BiliPink, "SESSDATA")).forEachIndexed { i, (n, c, k) ->
             val url = listOf("https://www.zhihu.com", "https://www.bilibili.com", "https://www.douyin.com")[i]
             val ok = android.webkit.CookieManager.getInstance().getCookie(url)?.contains("$k=") == true
             Row(Modifier.fillMaxWidth().clickable { Nav.go(Screen.Login(i)) }.padding(vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {

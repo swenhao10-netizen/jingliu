@@ -64,18 +64,22 @@ fun GlassBackdrop(modifier: Modifier = Modifier) {
             Image(bitmap = bmp, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(if (dark) Color(0x80000000) else Color(0x59FFFFFF)))
         } else {
-            val a = Theme.accent
-            Canvas(Modifier.fillMaxSize()) {
-                drawRect(if (dark) Color(0xFF0C0D12) else Color(0xFFF1F3F8))
-                val w = size.width; val h = size.height
-                val k = if (dark) 1f else 0.75f
-                listOf(
-                    Triple(a.copy(alpha = 0.42f * k), Offset(w * 0.05f, h * 0.06f), w * 0.95f),
-                    Triple(Color(0xFF7A5CFF).copy(alpha = 0.38f * k), Offset(w * 1.0f, h * 0.42f), w * 0.85f),
-                    Triple(Color(0xFFFB7299).copy(alpha = 0.33f * k), Offset(w * 0.25f, h * 0.98f), w * 0.95f),
-                ).forEach { (c, center, r) ->
-                    drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), center = center, radius = r), radius = r, center = center)
+            if (dark) {
+                Box(Modifier.fillMaxSize().background(Color.Black))
+            } else {
+                val pl = Theme.palette
+                Canvas(Modifier.fillMaxSize()) {
+                    drawRect(pl.c[0])
+                    val w = size.width; val h = size.height
+                    listOf(
+                        Triple(pl.c[2].copy(alpha = 0.22f), Offset(w * 0.05f, h * 0.06f), w * 0.95f),
+                        Triple(pl.c[3].copy(alpha = 0.18f), Offset(w * 1.0f, h * 0.42f), w * 0.85f),
+                        Triple(pl.c[4].copy(alpha = 0.16f), Offset(w * 0.25f, h * 0.98f), w * 0.95f),
+                    ).forEach { (c, center, r) ->
+                        drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), center = center, radius = r), radius = r, center = center)
+                    }
                 }
+            }
             }
         }
     }

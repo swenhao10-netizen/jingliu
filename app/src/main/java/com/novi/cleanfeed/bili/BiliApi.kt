@@ -71,6 +71,12 @@ object BiliApi {
         }
     }
 
+    fun fixUrl(u: String): String = when {
+        u.startsWith("//") -> "https:$u"
+        u.startsWith("http://") -> "https://" + u.removePrefix("http://")
+        else -> u
+    }
+
     fun parseDuration(s: String): Int {
         val parts = s.split(":").mapNotNull { it.trim().toIntOrNull() }
         return parts.fold(0) { acc, v -> acc * 60 + v }
@@ -88,7 +94,7 @@ object BiliApi {
             aid = o.optLong("id", o.optLong("aid")),
             cid = o.optLong("cid"),
             title = stripTags(o.optString("title")),
-            cover = o.optString("pic").replace("http://", "https://"),
+            cover = fixUrl(o.optString("pic")),
             owner = owner?.optString("name") ?: o.optString("author"),
             view = stat?.optLong("view") ?: o.optLong("play"),
             duration = if (o.opt("duration") is String) parseDuration(o.optString("duration")) else o.optInt("duration"),
@@ -136,7 +142,6 @@ object BiliApi {
         return filter((0 until res.length()).mapNotNull { fromCard(res.getJSONObject(it)) })
     }
 
-    /** 关注的 UP 最近投稿（要登录） */
     suspend fun followVideos(): List<BVideo> {
         ensureBuvid()
         val items = Http.getJson("https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all?type=video&timezone_offset=-480", HEADERS)
@@ -148,7 +153,7 @@ object BiliApi {
             val bvid = a.optString("bvid"); if (bvid.isEmpty()) continue
             out += BVideo(
                 bvid = bvid, aid = a.optString("aid").toLongOrNull() ?: 0, cid = 0,
-                title = a.optString("title"), cover = a.optString("cover").replace("http://", "https://"),
+                title = a.optString("title"), cover = fixUrl(a.optString("cover")),
                 owner = m.optJSONObject("module_author")?.optString("name").orEmpty(),
                 view = parseCount(a.optJSONObject("stat")?.optString("play").orEmpty()),
                 duration = parseDuration(a.optString("duration_text")), desc = a.optString("desc"),

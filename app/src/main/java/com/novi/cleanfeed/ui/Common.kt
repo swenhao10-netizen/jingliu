@@ -56,21 +56,19 @@ private val P get() = Theme.palette
 private val D get() = Theme.dark
 val Accent: Color get() = Theme.accent
 val Accent2: Color get() = P.accent(D)
-val Bg: Color get() = P.base(D)
-val Card: Color get() = if (D) mixC(P.base(true), P.ink(true), 0.07f) else mixC(P.base(false), Color.White, 0.65f)
-val Card2: Color get() = mixC(Bg, Txt, if (D) 0.13f else 0.07f)
-val Bar: Color get() = Card
-val Txt: Color get() = P.ink(D)
-val Sub: Color get() = mixC(Txt, Bg, 0.45f)
-val Line: Color get() = mixC(Txt, Bg, 0.82f)
-val Body: Color get() = mixC(Txt, Bg, 0.16f)
+val Bg: Color get() = if (D) Color(0xFF000000) else P.base(false)
+val Card: Color get() = if (D) Color(0xFF16181C) else mixC(P.base(false), Color.White, 0.65f)
+val Card2: Color get() = if (D) Color(0xFF202327) else mixC(Bg, Txt, 0.07f)
+val Bar: Color get() = if (D) Color(0xFF000000) else Card
+val Txt: Color get() = if (D) Color(0xFFE7E9EA) else P.ink(false)
+val Sub: Color get() = if (D) Color(0xFF71767B) else mixC(Txt, Bg, 0.45f)
+val Line: Color get() = if (D) Color(0xFF2F3336) else mixC(Txt, Bg, 0.82f)
+val Body: Color get() = if (D) Color(0xFFD6D9DB) else mixC(Txt, Bg, 0.16f)
 
-// 站点色统一跟配色走，不再用各站原色
 val ZhihuBlue: Color get() = Accent
 val BiliPink: Color get() = Accent2
 val DouyinRed: Color get() = Accent2
 
-/** 青音液态玻璃的样式，跟随当前配色 */
 @Composable
 fun glassStyle(fg: Color = Txt): com.qyin.liquidglass.GlassStyle {
     val f = fg.toArgb(); val a = Accent.toArgb()
@@ -144,7 +142,6 @@ fun SiteHeader(title: String, color: Color, hint: String, onSearch: (String) -> 
 /** 胶囊式分段标签 */
 @Composable
 fun Segments(tabs: List<String>, selected: Int, color: Color = Accent, onSelect: (Int) -> Unit) {
-    // 青音液态玻璃连续切换栏：按住可在选项间拖动
     com.qyin.liquidglass.compose.GlassTabs(
         tabs.size, selected.coerceIn(0, tabs.size - 1), onSelect,
         Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).height(42.dp),
@@ -235,4 +232,30 @@ fun Collapsible(content: @Composable () -> Unit) {
         enter = androidx.compose.animation.expandVertically() + androidx.compose.animation.fadeIn(),
         exit = androidx.compose.animation.shrinkVertically() + androidx.compose.animation.fadeOut(),
     ) { Column { content() } }
+}
+
+@Composable
+fun DayNightToggle() {
+    val night = Theme.dark
+    val t by androidx.compose.animation.core.animateFloatAsState(if (night) 1f else 0f, androidx.compose.animation.core.spring(0.7f, 400f), label = "dn")
+    val ink = Txt
+    Box(
+        Modifier.size(width = 64.dp, height = 34.dp).glass(RoundedCornerShape(50)).clip(RoundedCornerShape(50))
+            .clickable { Theme.mode = if (night) 1 else 2; Theme.save() },
+    ) {
+        androidx.compose.foundation.Canvas(Modifier.fillMaxSize().padding(4.dp)) {
+            val d = size.height
+            val cx = d / 2 + (size.width - d) * t
+            val c = androidx.compose.ui.geometry.Offset(cx, d / 2)
+            drawCircle(ink.copy(alpha = 0.12f), d / 2, c)
+            val r = d * 0.22f
+            drawCircle(ink, r, c)
+            if (t > 0.5f) drawCircle(Bg.copy(alpha = 1f), r * 0.9f, c + androidx.compose.ui.geometry.Offset(r * 0.55f, -r * 0.45f))
+            else for (i in 0 until 8) {
+                val a = Math.toRadians(i * 45.0)
+                val o = androidx.compose.ui.geometry.Offset(Math.cos(a).toFloat(), Math.sin(a).toFloat())
+                drawLine(ink, c + o * (r * 1.45f), c + o * (r * 1.9f), d * 0.06f, androidx.compose.ui.graphics.StrokeCap.Round)
+            }
+        }
+    }
 }

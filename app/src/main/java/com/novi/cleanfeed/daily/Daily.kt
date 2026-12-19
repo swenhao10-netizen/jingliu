@@ -19,17 +19,11 @@ import org.json.JSONObject
 import java.time.LocalDate
 import kotlin.math.ln
 
-/** 今日精选里的一条：知乎回答/文章，或 B 站视频 */
 class Pick(val cat: Int, val score: Double, val reason: String, val z: ZItem? = null, val b: BVideo? = null) {
     val key get() = z?.let { "z" + it.type + it.id } ?: ("b" + b!!.bvid)
     val text get() = z?.let { it.title + " " + it.excerpt } ?: (b!!.title + " " + b.desc)
 }
 
-/**
- * 今日精选：每天一份、有尽头。
- * 来源：知乎关注流 + 话题词搜索、B 站关注 UP + 话题词搜索。
- * 打分只用规则（赞同、收藏率、时长），屏蔽词照常生效。
- */
 object Daily {
     val CATS = listOf("AI", "计算机", "产品与工具", "其他")
     private val CAT_KEYS = listOf(
@@ -37,7 +31,6 @@ object Daily {
         listOf("java", "python", "linux", "网络", "编程", "算法", "计算机", "代码", "数据库", "后端", "前端", "操作系统", "tcp", "http", "服务器", "开发者", "程序员", "kotlin", "安卓", "android", "git"),
         listOf("产品", "创业", "独立开发", "效率", "工具", "副业", "软件推荐", "app", "笔记", "notion", "自动化"),
     )
-    /** 各栏去拉的话题词 */
     private val WORDS = listOf(
         listOf("大模型 Agent", "AIGC 教程"),
         listOf("Java", "Linux", "计算机网络"),
@@ -70,7 +63,7 @@ object Daily {
     }
 
     private fun scoreB(v: BVideo, follow: Boolean): Pair<Double, String>? {
-        if (v.duration in 1 until 180) return null // 3 分钟以下多半不是干货
+        if (v.duration in 1 until 180) return null
         if (follow) return (6.0 + ln(v.view + 1.0) / 4) to "关注的 UP"
         if (v.view < 5000) return null
         val favRate = if (v.fav >= 0) v.fav.toDouble() / v.view else -1.0
@@ -87,7 +80,6 @@ object Daily {
 
     private fun fmt(n: Long) = if (n >= 10000) "%.1f万".format(n / 10000.0) else n.toString()
 
-    /** 打开精选页时调用：今天已生成就读缓存，否则现拉 */
     suspend fun ensure() {
         if (day == today() && picks.isNotEmpty()) return
         if (p.getString("dailyDay", "") == today()) {
@@ -104,9 +96,7 @@ object Daily {
             val seen = JSONArray(p.getString("dailySeen", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toHashSet() }
             val pool = coroutineScope {
                 val jobs = ArrayList<kotlinx.coroutines.Deferred<List<Pick>>>()
-                // 知乎关注流两页
                 jobs += async { safe { zhFollow() } }
-                // B 站关注 UP
                 if (BiliPlayer.loggedIn()) jobs += async { safe { BiliApi.followVideos().mapNotNull { v -> scoreB(v, true)?.let { (s, r) -> Pick(classify(v.title + " " + v.desc), s, r, b = v) } } } }
                 WORDS.forEachIndexed { ci, ws -> ws.forEach { w ->
                     jobs += async { safe { ZhihuApi.search(w, null).items.mapNotNull { z -> scoreZ(z)?.let { (s, r) -> Pick(ci, s, r, z = z) } } } }
@@ -117,7 +107,6 @@ object Daily {
             val uniq = pool.filter { it.key !in seen }.groupBy { it.key }.map { (_, v) -> v.maxBy { it.score } }
             val out = ArrayList<Pick>()
             for (ci in CATS.indices) {
-                // 每个平台在一栏里先各占一半，剩下按分补
                 val inCat = uniq.filter { it.cat == ci }.sortedByDescending { it.score }
                 val q = quota(ci)
                 val zs = inCat.filter { it.z != null }; val bs = inCat.filter { it.b != null }
@@ -157,7 +146,6 @@ object Daily {
         }
         val e = p.edit().putString("dailyDay", today()).putString("dailyPicks", arr.toString())
         if (seen != null) {
-            // 记住推过的，之后几天不重复；只留最近 600 条
             val all = (seen.toList() + list.map { it.key }).takeLast(600)
             e.putString("dailySeen", JSONArray(all).toString())
         }

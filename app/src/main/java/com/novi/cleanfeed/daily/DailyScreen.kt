@@ -44,7 +44,6 @@ import com.novi.cleanfeed.ui.Txt
 import com.novi.cleanfeed.ui.glass
 import kotlinx.coroutines.launch
 
-/** 今日精选：约 20 条，看完就到底，不再往下刷 */
 @Composable
 fun DailyScreen() {
     val scope = rememberCoroutineScope()
@@ -57,12 +56,12 @@ fun DailyScreen() {
             modifier = Modifier.fillMaxSize(),
         ) {
             item {
-                Column(Modifier.padding(start = 4.dp, bottom = 4.dp)) {
-                    Text("今日精选", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Txt)
-                    Text(
-                        if (Daily.picks.isEmpty()) Daily.day else "${Daily.day} · ${Daily.picks.size} 条，看完就到底",
-                        fontSize = 13.sp, color = Sub,
-                    )
+                Row(Modifier.padding(start = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("今日精选", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Txt)
+                        Text(if (Daily.picks.isEmpty()) Daily.day else "${Daily.day} · ${Daily.picks.size} 条", fontSize = 13.sp, color = Sub)
+                    }
+                    com.novi.cleanfeed.ui.DayNightToggle()
                 }
             }
             var lastCat = -1
@@ -77,12 +76,11 @@ fun DailyScreen() {
             item {
                 when {
                     Daily.loading && !refreshing -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Loading(); Text("正在从知乎和 B 站挑今天的内容…", color = Sub, fontSize = 13.sp)
+                        Loading()
                     }
                     Daily.error != null && Daily.picks.isEmpty() -> ErrorBox(Daily.error!!, { scope.launch { Daily.build() } })
                     Daily.picks.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-                        Text("今天就这些，看完了", color = Txt, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                        Text("明天再来。下拉可以重新挑一批", color = Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 4.dp))
+                        Text("今天就这些", color = Sub, fontSize = 14.sp)
                     }
                 }
             }
@@ -109,7 +107,7 @@ private fun PickCard(pk: Pick) {
         Row(Modifier.padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             pk.b?.let { b ->
                 Box(Modifier.size(width = 112.dp, height = 70.dp).clip(RoundedCornerShape(10.dp)).background(Card2)) {
-                    AsyncImage(model = b.cover + "@320w_200h_1c.webp", contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+                    AsyncImage(model = com.novi.cleanfeed.bili.BiliApi.fixUrl(b.cover) + "@320w_200h_1c.webp", contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
                 }
             }
             Column(Modifier.weight(1f)) {
