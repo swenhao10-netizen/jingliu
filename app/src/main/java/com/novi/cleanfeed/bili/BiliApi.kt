@@ -22,6 +22,7 @@ data class BVideo(
     val duration: Int,
     val desc: String = "",
     val like: Long = -1,
+    val fav: Long = -1,
 )
 
 data class BReply(val uname: String, val message: String, val like: Int, val avatar: String)
@@ -93,6 +94,7 @@ object BiliApi {
             duration = if (o.opt("duration") is String) parseDuration(o.optString("duration")) else o.optInt("duration"),
             desc = o.optString("desc", o.optString("description")),
             like = stat?.optLong("like", -1) ?: o.optLong("like", -1),
+            fav = stat?.optLong("favorite", -1) ?: o.optLong("favorites", -1),
         )
     }
 
@@ -132,6 +134,36 @@ object BiliApi {
         val url = signed("https://api.bilibili.com/x/web-interface/wbi/search/type", mapOf("search_type" to "video", "keyword" to keyword, "page" to page))
         val res = Http.getJson(url, HEADERS).optJSONObject("data")?.optJSONArray("result") ?: return emptyList()
         return filter((0 until res.length()).mapNotNull { fromCard(res.getJSONObject(it)) })
+    }
+
+    /** 关注的 UP 最近投稿（要登录） */
+    suspend fun followVideos(): List<BVideo> {
+        ensureBuvid()
+        val items = Http.getJson("https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all?type=video&timezone_offset=-480", HEADERS)
+            .optJSONObject("data")?.optJSONArray("items") ?: return emptyList()
+        val out = ArrayList<BVideo>()
+        for (i in 0 until items.length()) {
+            val m = items.getJSONObject(i).optJSONObject("modules") ?: continue
+            val a = m.optJSONObject("module_dynamic")?.optJSONObject("major")?.optJSONObject("archive") ?: continue
+            val bvid = a.optString("bvid"); if (bvid.isEmpty()) continue
+            out += BVideo(
+                bvid = bvid, aid = a.optString("aid").toLongOrNull() ?: 0, cid = 0,
+                title = a.optString("title"), cover = a.optString("cover").replace("http://", "https://"),
+                owner = m.optJSONObject("module_author")?.optString("name").orEmpty(),
+                view = parseCount(a.optJSONObject("stat")?.optString("play").orEmpty()),
+                duration = parseDuration(a.optString("duration_text")), desc = a.optString("desc"),
+            )
+        }
+        return filter(out)
+    }
+
+    private fun parseCount(s: String): Long {
+        val t = s.trim()
+        return when {
+            t.endsWith("万") -> ((t.dropLast(1).toDoubleOrNull() ?: 0.0) * 10000).toLong()
+            t.endsWith("亿") -> ((t.dropLast(1).toDoubleOrNull() ?: 0.0) * 100000000).toLong()
+            else -> t.toLongOrNull() ?: 0
+        }
     }
 
     suspend fun detail(bvid: String): BDetail {

@@ -1,0 +1,178 @@
+package com.novi.cleanfeed.daily
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import com.novi.cleanfeed.bili.BVideo
+import com.novi.cleanfeed.bili.BiliApi
+import com.novi.cleanfeed.bili.BiliPlayer
+import com.novi.cleanfeed.rules.Rules
+import com.novi.cleanfeed.zhihu.ZItem
+import com.novi.cleanfeed.zhihu.ZhihuApi
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import org.json.JSONArray
+import org.json.JSONObject
+import java.time.LocalDate
+import kotlin.math.ln
+
+/** 今日精选里的一条：知乎回答/文章，或 B 站视频 */
+class Pick(val cat: Int, val score: Double, val reason: String, val z: ZItem? = null, val b: BVideo? = null) {
+    val key get() = z?.let { "z" + it.type + it.id } ?: ("b" + b!!.bvid)
+    val text get() = z?.let { it.title + " " + it.excerpt } ?: (b!!.title + " " + b.desc)
+}
+
+/**
+ * 今日精选：每天一份、有尽头。
+ * 来源：知乎关注流 + 话题词搜索、B 站关注 UP + 话题词搜索。
+ * 打分只用规则（赞同、收藏率、时长），屏蔽词照常生效。
+ */
+object Daily {
+    val CATS = listOf("AI", "计算机", "产品与工具", "其他")
+    private val CAT_KEYS = listOf(
+        listOf("ai", "人工智能", "大模型", "llm", "agent", "智能体", "rag", "aigc", "gpt", "claude", "deepseek", "提示词", "机器学习", "深度学习", "神经网络", "生成式"),
+        listOf("java", "python", "linux", "网络", "编程", "算法", "计算机", "代码", "数据库", "后端", "前端", "操作系统", "tcp", "http", "服务器", "开发者", "程序员", "kotlin", "安卓", "android", "git"),
+        listOf("产品", "创业", "独立开发", "效率", "工具", "副业", "软件推荐", "app", "笔记", "notion", "自动化"),
+    )
+    /** 各栏去拉的话题词 */
+    private val WORDS = listOf(
+        listOf("大模型 Agent", "AIGC 教程"),
+        listOf("Java", "Linux", "计算机网络"),
+        listOf("独立开发", "效率工具"),
+        listOf("心理学", "历史", "健身"),
+    )
+    private val DEF_QUOTA = listOf(6, 6, 4, 4)
+    fun quota(i: Int) = Rules.prefs.getInt("dailyQ$i", DEF_QUOTA[i])
+    fun setQuota(i: Int, v: Int) = Rules.prefs.edit().putInt("dailyQ$i", v).apply()
+
+    val picks = mutableStateListOf<Pick>()
+    var loading by mutableStateOf(false)
+    var error by mutableStateOf<String?>(null)
+    var day by mutableStateOf("")
+
+    private val p get() = Rules.prefs
+    private fun today() = LocalDate.now().toString()
+
+    fun classify(text: String): Int {
+        val t = text.lowercase()
+        CAT_KEYS.forEachIndexed { i, ks -> if (ks.any { k -> if (k == "ai" || k == "app") Regex("(^|[^a-z])$k([^a-z]|$)").containsMatchIn(t) else t.contains(k) }) return i }
+        return 3
+    }
+
+    private fun scoreZ(z: ZItem): Pair<Double, String>? {
+        if (z.type == "question") return null
+        if (z.voteup < 50) return null
+        val s = ln(z.voteup + 1.0) + (z.excerpt.length.coerceAtMost(200) / 100.0)
+        return s to "赞同 ${fmt(z.voteup.toLong())}"
+    }
+
+    private fun scoreB(v: BVideo, follow: Boolean): Pair<Double, String>? {
+        if (v.duration in 1 until 180) return null // 3 分钟以下多半不是干货
+        if (follow) return (6.0 + ln(v.view + 1.0) / 4) to "关注的 UP"
+        if (v.view < 5000) return null
+        val favRate = if (v.fav >= 0) v.fav.toDouble() / v.view else -1.0
+        val likeRate = if (v.like >= 0) v.like.toDouble() / v.view else -1.0
+        return when {
+            favRate >= 0 -> {
+                if (favRate < 0.01) return null
+                (ln(v.view + 1.0) / 2 + favRate * 100) to "收藏率 ${"%.1f".format(favRate * 100)}%"
+            }
+            likeRate >= 0 -> (ln(v.view + 1.0) / 2 + likeRate * 40) to "点赞率 ${"%.1f".format(likeRate * 100)}%"
+            else -> ln(v.view + 1.0) / 2 to "播放 ${fmt(v.view)}"
+        }
+    }
+
+    private fun fmt(n: Long) = if (n >= 10000) "%.1f万".format(n / 10000.0) else n.toString()
+
+    /** 打开精选页时调用：今天已生成就读缓存，否则现拉 */
+    suspend fun ensure() {
+        if (day == today() && picks.isNotEmpty()) return
+        if (p.getString("dailyDay", "") == today()) {
+            runCatching { load(JSONArray(p.getString("dailyPicks", "[]"))) }
+            if (picks.isNotEmpty()) { day = today(); return }
+        }
+        build()
+    }
+
+    suspend fun build() {
+        if (loading) return
+        loading = true; error = null
+        try {
+            val seen = JSONArray(p.getString("dailySeen", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toHashSet() }
+            val pool = coroutineScope {
+                val jobs = ArrayList<kotlinx.coroutines.Deferred<List<Pick>>>()
+                // 知乎关注流两页
+                jobs += async { safe { zhFollow() } }
+                // B 站关注 UP
+                if (BiliPlayer.loggedIn()) jobs += async { safe { BiliApi.followVideos().mapNotNull { v -> scoreB(v, true)?.let { (s, r) -> Pick(classify(v.title + " " + v.desc), s, r, b = v) } } } }
+                WORDS.forEachIndexed { ci, ws -> ws.forEach { w ->
+                    jobs += async { safe { ZhihuApi.search(w, null).items.mapNotNull { z -> scoreZ(z)?.let { (s, r) -> Pick(ci, s, r, z = z) } } } }
+                    jobs += async { safe { BiliApi.search(w, 1).mapNotNull { v -> scoreB(v, false)?.let { (s, r) -> Pick(ci, s, r, b = v) } } } }
+                } }
+                jobs.awaitAll().flatten()
+            }
+            val uniq = pool.filter { it.key !in seen }.groupBy { it.key }.map { (_, v) -> v.maxBy { it.score } }
+            val out = ArrayList<Pick>()
+            for (ci in CATS.indices) {
+                // 每个平台在一栏里先各占一半，剩下按分补
+                val inCat = uniq.filter { it.cat == ci }.sortedByDescending { it.score }
+                val q = quota(ci)
+                val zs = inCat.filter { it.z != null }; val bs = inCat.filter { it.b != null }
+                val chosen = (zs.take((q + 1) / 2) + bs.take(q / 2)).toMutableList()
+                inCat.forEach { if (chosen.size < q && it !in chosen) chosen += it }
+                out += chosen.sortedByDescending { it.score }
+            }
+            if (out.isEmpty()) throw RuntimeException(if (pool.isEmpty()) "知乎和 B 站都没拉到内容，检查网络或登录" else "今天没有够格的新内容")
+            picks.clear(); picks.addAll(out); day = today()
+            save(out, seen)
+        } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "生成失败" } finally { loading = false }
+    }
+
+    private suspend fun zhFollow(): List<Pick> {
+        if (!ZhihuApi.loggedIn()) return emptyList()
+        val out = ArrayList<Pick>()
+        var next: String? = null
+        repeat(2) {
+            val pg = ZhihuApi.following(next)
+            pg.items.forEach { z -> scoreZ(z)?.let { (s, r) -> out += Pick(classify(z.title + " " + z.excerpt), s + 2, "关注的人 · $r", z = z) } }
+            next = pg.next ?: return out
+        }
+        return out
+    }
+
+    private suspend fun <T> safe(f: suspend () -> List<T>): List<T> = try { f() } catch (e: CancellationException) { throw e } catch (e: Exception) { emptyList() }
+
+    fun dismiss(pk: Pick) { picks.remove(pk); save(picks.toList(), null) }
+
+    private fun save(list: List<Pick>, seen: HashSet<String>?) {
+        val arr = JSONArray()
+        list.forEach { pk ->
+            val o = JSONObject().put("cat", pk.cat).put("score", pk.score).put("reason", pk.reason)
+            pk.z?.let { z -> o.put("z", JSONObject().put("type", z.type).put("id", z.id).put("qid", z.questionId).put("title", z.title).put("excerpt", z.excerpt).put("author", z.author).put("vote", z.voteup).put("cm", z.comments)) }
+            pk.b?.let { b -> o.put("b", JSONObject().put("bvid", b.bvid).put("aid", b.aid).put("cid", b.cid).put("title", b.title).put("cover", b.cover).put("owner", b.owner).put("view", b.view).put("dur", b.duration).put("desc", b.desc).put("like", b.like).put("fav", b.fav)) }
+            arr.put(o)
+        }
+        val e = p.edit().putString("dailyDay", today()).putString("dailyPicks", arr.toString())
+        if (seen != null) {
+            // 记住推过的，之后几天不重复；只留最近 600 条
+            val all = (seen.toList() + list.map { it.key }).takeLast(600)
+            e.putString("dailySeen", JSONArray(all).toString())
+        }
+        e.apply()
+    }
+
+    private fun load(arr: JSONArray) {
+        val out = ArrayList<Pick>()
+        for (i in 0 until arr.length()) {
+            val o = arr.getJSONObject(i)
+            val z = o.optJSONObject("z")?.let { ZItem(it.getString("type"), it.getString("id"), it.optString("qid"), it.optString("title"), it.optString("excerpt"), it.optString("author"), it.optInt("vote"), it.optInt("cm")) }
+            val b = o.optJSONObject("b")?.let { BVideo(it.getString("bvid"), it.optLong("aid"), it.optLong("cid"), it.optString("title"), it.optString("cover"), it.optString("owner"), it.optLong("view"), it.optInt("dur"), it.optString("desc"), it.optLong("like", -1), it.optLong("fav", -1)) }
+            if (z == null && b == null) continue
+            out += Pick(o.optInt("cat", 3), o.optDouble("score"), o.optString("reason"), z, b)
+        }
+        picks.clear(); picks.addAll(out)
+    }
+}

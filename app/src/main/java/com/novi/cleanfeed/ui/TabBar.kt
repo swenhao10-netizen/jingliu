@@ -86,12 +86,24 @@ private fun TabIcon(kind: Int, c: Color) {
         val s = size.width
         val st = Stroke(width = s * 0.085f, cap = StrokeCap.Round, join = StrokeJoin.Round)
         when (kind) {
-            0 -> article(s, c, st)
-            1 -> tv(s, c, st)
-            2 -> note(s, c, st)
+            0 -> star(s, c, st)
+            1 -> article(s, c, st)
+            2 -> tv(s, c, st)
             else -> gear(s, c, st)
         }
     }
+}
+
+private fun DrawScope.star(s: Float, c: Color, st: Stroke) {
+    val path = androidx.compose.ui.graphics.Path()
+    for (i in 0 until 10) {
+        val r = if (i % 2 == 0) s * .42f else s * .18f
+        val a = Math.toRadians(-90.0 + i * 36.0)
+        val x = s / 2 + r * Math.cos(a).toFloat(); val y = s * .53f + r * Math.sin(a).toFloat()
+        if (i == 0) path.moveTo(x, y) else path.lineTo(x, y)
+    }
+    path.close()
+    drawPath(path, c, style = st)
 }
 
 private fun DrawScope.article(s: Float, c: Color, st: Stroke) {

@@ -107,7 +107,7 @@ class MainActivity : ComponentActivity() {
         }
         Theme.load()
         // 一打开就在后台预加载抖音，切过去不用等
-        if (Rules.prefs.getBoolean("dyPreload", true)) com.novi.cleanfeed.douyin.DouyinHolder.preload(applicationContext)
+        // 4.0 起抖音移出底栏，不再预加载
         CookieManager.getInstance().setAcceptCookie(true)
         setContent {
             Theme.systemDark = androidx.compose.foundation.isSystemInDarkTheme()
@@ -129,40 +129,40 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private val TABS = listOf("知乎", "B站", "抖音", "设置")
+private val TABS = listOf("精选", "知乎", "B站", "设置")
 private val TAB_ICONS = listOf("知", "B", "抖", "⚙")
 private val TAB_COLORS: List<androidx.compose.ui.graphics.Color> get() = listOf(ZhihuBlue, BiliPink, DouyinRed, Accent)
 
 @Composable
 fun Root() {
-    var tab by rememberSaveable { mutableIntStateOf(Rules.prefs.getInt("lastTab", 1)) }
+    var tab by rememberSaveable { mutableIntStateOf(Rules.prefs.getInt("lastTab4", 0).coerceIn(0, 3)) }
     BackHandler(enabled = Nav.stack.isNotEmpty()) { Nav.back() }
     val backdrop = rememberLayerBackdrop()
     CompositionLocalProvider(LocalBackdrop provides backdrop) {
         Box(Modifier.fillMaxSize()) {
             // 玻璃透过去看到的那层：渐变光斑背景
             GlassBackdrop(Modifier.layerBackdrop(backdrop))
-            androidx.compose.runtime.SideEffect { Theme.immersive = tab == 2 }
+            androidx.compose.runtime.SideEffect { Theme.immersive = false }
             // 不在抖音页时把抖音停掉、静音，回来再放
-            androidx.compose.runtime.LaunchedEffect(tab) { com.novi.cleanfeed.douyin.DouyinHolder.activate(tab == 2) }
-            Column(Modifier.fillMaxSize().then(if (tab == 2) Modifier else Modifier.statusBarsPadding())) {
-                Box(Modifier.weight(1f).fillMaxWidth().then(if (tab == 2) Modifier.navigationBarsPadding().padding(bottom = com.novi.cleanfeed.ui.TAB_BAR_SPACE) else Modifier).nestedScroll(BarsScroll)) {
+            
+            Column(Modifier.fillMaxSize().statusBarsPadding()) {
+                Box(Modifier.weight(1f).fillMaxWidth().nestedScroll(BarsScroll)) {
                     when (tab) {
-                        0 -> ZhihuHome()
-                        1 -> BiliHome()
-                        2 -> DouyinPage()
+                        0 -> com.novi.cleanfeed.daily.DailyScreen()
+                        1 -> ZhihuHome()
+                        2 -> BiliHome()
                         else -> SettingsScreen()
                     }
                 }
             }
             // 深色磨砂悬浮底栏：所有页面同一个样式
             androidx.compose.animation.AnimatedVisibility(
-                visible = tab >= 2 || Bars.shown,
+                visible = tab == 3 || Bars.shown,
                 enter = androidx.compose.animation.slideInVertically { it } + androidx.compose.animation.fadeIn(),
                 exit = androidx.compose.animation.slideOutVertically { it } + androidx.compose.animation.fadeOut(),
                 modifier = Modifier.align(Alignment.BottomCenter),
             ) {
-                com.novi.cleanfeed.ui.FloatingTabBar(TABS, tab) { tab = it; Bars.visible = true; Rules.prefs.edit().putInt("lastTab", it).apply() }
+                com.novi.cleanfeed.ui.FloatingTabBar(TABS, tab) { tab = it; Bars.visible = true; Rules.prefs.edit().putInt("lastTab4", it).apply() }
             }
             // 二级页面盖在上面，返回键退出
             Nav.stack.lastOrNull()?.let { s ->

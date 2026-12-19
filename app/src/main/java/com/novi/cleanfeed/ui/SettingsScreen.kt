@@ -162,7 +162,7 @@ fun SettingsScreen() {
         Group {
             NavRow("知", ZhihuBlue, "知乎", "正文字号、最少赞同、隐藏文章") { Nav.go(Screen.Settings("zhihu")) }
             NavRow("B", BiliPink, "B站", "画质倍速、弹幕、字幕、推荐过滤") { Nav.go(Screen.Settings("bili")) }
-            NavRow("抖", DouyinRed, "抖音", "声音、自动跳过、预加载") { Nav.go(Screen.Settings("douyin")) }
+            NavRow("★", Accent, "今日精选", "每栏条数") { Nav.go(Screen.Settings("daily")) }
         }
         Spacer(Modifier.height(12.dp))
         Group { NavRow("ℹ", Sub, "关于", "版本、开源许可") { Nav.go(Screen.Settings("about")) } }
@@ -170,12 +170,28 @@ fun SettingsScreen() {
     }
 }
 
+/** 今日精选：每栏条数，改完下拉精选页重新挑 */
+@Composable
+private fun DailyPrefs() {
+    Header("每栏条数（合计 ${(0..3).sumOf { com.novi.cleanfeed.daily.Daily.quota(it) }}）")
+    Group {
+        com.novi.cleanfeed.daily.Daily.CATS.forEachIndexed { i, name ->
+            var v by remember { mutableFloatStateOf(com.novi.cleanfeed.daily.Daily.quota(i).toFloat()) }
+            Column(Modifier.padding(vertical = 6.dp)) {
+                Row { Text(name, fontSize = 15.sp, modifier = Modifier.weight(1f)); Text("${v.toInt()} 条", color = Accent, fontSize = 14.sp) }
+                com.qyin.liquidglass.compose.GlassSlider(v, { v = it; com.novi.cleanfeed.daily.Daily.setQuota(i, it.toInt()) }, Modifier.fillMaxWidth(), valueRange = 0f..10f, steps = 9, style = glassStyle())
+            }
+        }
+    }
+    Text("改完回到精选页下拉，按新条数重新挑。内容不够格时宁可少，不凑数。", color = Sub, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp))
+}
+
 /** 设置二级页 */
 @Composable
 fun SettingsPage(page: String) {
     val title = mapOf(
         "account" to "账号", "rules" to "屏蔽规则", "look" to "外观", "zhihu" to "知乎",
-        "bili" to "B站", "douyin" to "抖音", "about" to "关于", "stats" to "屏蔽记录",
+        "bili" to "B站", "douyin" to "抖音", "daily" to "今日精选", "about" to "关于", "stats" to "屏蔽记录",
     )[page] ?: "设置"
     Column(Modifier.fillMaxSize()) {
         TopBack(title) { Nav.back() }
@@ -187,6 +203,7 @@ fun SettingsPage(page: String) {
                 "zhihu" -> ZhihuPage()
                 "bili" -> BiliPage()
                 "douyin" -> DouyinPage()
+                "daily" -> DailyPrefs()
                 "stats" -> StatsPage()
                 else -> AboutPage()
             }
