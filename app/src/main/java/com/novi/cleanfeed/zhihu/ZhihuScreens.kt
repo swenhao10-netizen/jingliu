@@ -96,11 +96,16 @@ class ZFeed(val loader: suspend (next: String?) -> ZPage<ZItem>) {
 }
 
 object ZhihuState {
+    val follow = ZFeed { ZhihuApi.follow(it) }
     val rcmd = ZFeed { ZhihuApi.recommend(it) }
     val hot = ZFeed { if (it == null) ZhihuApi.hot() else ZPage(emptyList(), null) }
+    // 话题订阅：只拉定好的话题，别的不要
+    val topics = listOf("计算机网络", "Linux", "Java", "人工智能", "心理学", "历史", "健身")
+    var topicIdx by mutableIntStateOf(0)
+    val topicFeeds = topics.map { w -> ZFeed { ZhihuApi.topic(w, it) } }
     var search: ZFeed? by mutableStateOf(null)
     var word by mutableStateOf("")
-    var tab by mutableIntStateOf(0)
+    var tab by mutableIntStateOf(0) // 0关注 1话题 2推荐 3热榜，默认关注流
 }
 
 @Composable
@@ -116,11 +121,16 @@ fun ZhihuHome() {
             scope.launch { f.more() }
         }
         if (s != null) SearchingBar(ZhihuState.word, ZhihuBlue) { ZhihuState.search = null }
-        else Segments(listOf("推荐", "热榜"), ZhihuState.tab, ZhihuBlue) { ZhihuState.tab = it }
+        else {
+            Segments(listOf("关注", "话题", "推荐", "热榜"), ZhihuState.tab, ZhihuBlue) { ZhihuState.tab = it }
+            if (ZhihuState.tab == 1) Segments(ZhihuState.topics, ZhihuState.topicIdx, ZhihuBlue) { ZhihuState.topicIdx = it }
+        }
     }) { top ->
         when {
             s != null -> ZList(s, top = top)
-            ZhihuState.tab == 0 -> ZList(ZhihuState.rcmd, top = top)
+            ZhihuState.tab == 0 -> ZList(ZhihuState.follow, top = top)
+            ZhihuState.tab == 1 -> ZList(ZhihuState.topicFeeds[ZhihuState.topicIdx], top = top)
+            ZhihuState.tab == 2 -> ZList(ZhihuState.rcmd, top = top)
             else -> ZList(ZhihuState.hot, ranked = true, top = top)
         }
     }

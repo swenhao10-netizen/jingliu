@@ -11,8 +11,8 @@ android {
         applicationId = "com.novi.cleanfeed"
         minSdk = 26
         targetSdk = 35
-        versionCode = 27
-        versionName = "3.4.9"
+        versionCode = 28
+        versionName = "3.5.0"
     }
     signingConfigs {
         create("jl") {

@@ -215,7 +215,14 @@ fun LoginPage(site: Int) {
                 if (ok) Nav.back()
             }.padding(horizontal = 14.dp))
         }
-        Text("用手机号验证码或密码登录，扫码在同一台手机上用不了。登好点右上角“完成”。", color = Sub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp))
+        // 登录步骤写清楚（用户反馈：抖音两个二维码分不清先扫哪个）
+        Text(
+            when (name) {
+                "抖音" -> "抖音登录步骤：① 先用手机号验证码登录 → ② 然后抖音会让你扫脸验证，拿另一台设备扫。别一上来就找二维码扫。登录一次后状态会记住，下次不用重复扫。登好点右上角“完成”。"
+                else -> "用手机号验证码或密码登录，扫码在同一台手机上用不了。登录一次后状态会记住，下次不用重复登录。登好点右上角“完成”。"
+            },
+            color = Sub, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp)
+        )
         Box(Modifier.fillMaxSize()) {
             AndroidView(factory = { web }, modifier = Modifier.fillMaxSize())
             if (progress in 1..99) LinearProgressIndicator(progress = { progress / 100f }, color = Accent, modifier = Modifier.fillMaxWidth())

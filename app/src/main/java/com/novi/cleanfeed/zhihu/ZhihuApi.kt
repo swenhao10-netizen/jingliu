@@ -116,6 +116,13 @@ object ZhihuApi {
     suspend fun recommend(next: String?): ZPage<ZItem> =
         parseFeedPage(get(next ?: "https://www.zhihu.com/api/v3/feed/topstory/recommend?desktop=true&limit=10"))
 
+    /** 关注流：只看关注的人的动态，质量由关注名单决定（需登录） */
+    suspend fun follow(next: String?): ZPage<ZItem> =
+        parseFeedPage(get(next ?: "https://www.zhihu.com/api/v3/feed/topstory/follow?desktop=true&limit=10"))
+
+    /** 话题流：按话题关键词走搜索接口，只拉定好的话题 */
+    suspend fun topic(word: String, next: String?): ZPage<ZItem> = search(word, next)
+
     suspend fun hot(): ZPage<ZItem> =
         parseFeedPage(get("https://www.zhihu.com/api/v3/feed/topstory/hot-lists/total?limit=50&mobile=true")).let { ZPage(it.items, null) }
 
