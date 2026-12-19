@@ -42,6 +42,7 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -50,19 +51,31 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
+private fun mixC(a: Color, b: Color, t: Float) = androidx.compose.ui.graphics.lerp(a, b, t)
+private val P get() = Theme.palette
+private val D get() = Theme.dark
 val Accent: Color get() = Theme.accent
-val Bg: Color get() = if (Theme.dark) Color(0xFF0E0E10) else Color(0xFFF2F3F7)
-val Card: Color get() = if (Theme.dark) Color(0xFF1A1A1D) else Color(0xFFFFFFFF)
-val Card2: Color get() = if (Theme.dark) Color(0xFF242428) else Color(0xFFE9EAEF)
-val Bar: Color get() = if (Theme.dark) Color(0xFF151517) else Color(0xFFFFFFFF)
-val Txt: Color get() = if (Theme.dark) Color(0xFFEDEDED) else Color(0xFF1C1C1E)
-val Sub: Color get() = if (Theme.dark) Color(0xFF8E8E93) else Color(0xFF6E6E73)
-val Line: Color get() = if (Theme.dark) Color(0xFF2A2A2E) else Color(0xFFDADADF)
-val Body: Color get() = if (Theme.dark) Color(0xFFB8B8BC) else Color(0xFF3A3A3C)
+val Accent2: Color get() = P.accent(D)
+val Bg: Color get() = P.base(D)
+val Card: Color get() = if (D) mixC(P.base(true), P.ink(true), 0.07f) else mixC(P.base(false), Color.White, 0.65f)
+val Card2: Color get() = mixC(Bg, Txt, if (D) 0.13f else 0.07f)
+val Bar: Color get() = Card
+val Txt: Color get() = P.ink(D)
+val Sub: Color get() = mixC(Txt, Bg, 0.45f)
+val Line: Color get() = mixC(Txt, Bg, 0.82f)
+val Body: Color get() = mixC(Txt, Bg, 0.16f)
 
-val ZhihuBlue = Color(0xFF1772F6)
-val BiliPink = Color(0xFFFB7299)
-val DouyinRed = Color(0xFFFE2C55)
+// 站点色统一跟配色走，不再用各站原色
+val ZhihuBlue: Color get() = Accent
+val BiliPink: Color get() = Accent2
+val DouyinRed: Color get() = Accent2
+
+/** 青音液态玻璃的样式，跟随当前配色 */
+@Composable
+fun glassStyle(fg: Color = Txt): com.qyin.liquidglass.GlassStyle {
+    val f = fg.toArgb(); val a = Accent.toArgb()
+    return remember(f, a) { com.qyin.liquidglass.GlassStyle().apply { foreground = f; accent = a } }
+}
 
 @Composable
 fun AppTheme(content: @Composable () -> Unit) {
@@ -131,14 +144,14 @@ fun SiteHeader(title: String, color: Color, hint: String, onSearch: (String) -> 
 /** 胶囊式分段标签 */
 @Composable
 fun Segments(tabs: List<String>, selected: Int, color: Color = Accent, onSelect: (Int) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 14.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        tabs.forEachIndexed { i, t ->
-            val on = i == selected
-            Box(
-                Modifier.glass(RoundedCornerShape(50), if (on) color.copy(alpha = 0.30f) else null).clip(RoundedCornerShape(50))
-                    .clickable { onSelect(i) }.padding(horizontal = 16.dp, vertical = 7.dp),
-            ) { Text(t, color = if (on) color else Sub, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal) }
-        }
+    // 青音液态玻璃连续切换栏：按住可在选项间拖动
+    com.qyin.liquidglass.compose.GlassTabs(
+        tabs.size, selected.coerceIn(0, tabs.size - 1), onSelect,
+        Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 4.dp).height(42.dp),
+        style = glassStyle(),
+    ) { i ->
+        val on = i == selected
+        Text(tabs[i], color = if (on) color else Sub, fontSize = 14.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1)
     }
 }
 

@@ -79,7 +79,7 @@ private fun SwitchRow(text: String, sub: String? = null, checked: Boolean, onCha
             if (sub != null) Text(sub, color = Sub, fontSize = 12.sp)
         }
         trailing?.invoke()
-        Switch(checked = checked, onCheckedChange = onChange, colors = SwitchDefaults.colors(checkedTrackColor = Accent))
+        com.qyin.liquidglass.compose.GlassSwitch(checked, onChange, style = glassStyle())
     }
 }
 
@@ -96,8 +96,7 @@ private fun PrefSlider(key: String, def: Float, text: String, range: ClosedFloat
     var v by remember { mutableFloatStateOf(p.getFloat(key, def)) }
     Column(Modifier.padding(vertical = 6.dp)) {
         Row { Text(text, fontSize = 15.sp, modifier = Modifier.weight(1f)); Text(fmt(v), color = Accent, fontSize = 14.sp) }
-        Slider(v, { v = it }, valueRange = range, steps = steps, onValueChangeFinished = { p.edit().putFloat(key, v).apply() },
-            colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent))
+        com.qyin.liquidglass.compose.GlassSlider(v, { v = it; p.edit().putFloat(key, it).apply() }, Modifier.fillMaxWidth(), valueRange = range, steps = steps, style = glassStyle())
     }
 }
 
@@ -292,31 +291,23 @@ private fun LookPage() {
         }
     }
 
-    Header("主题色")
+    Header("配色 · 中国传统色")
     Group {
-        FlowRow(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Theme.presets.forEach { c ->
-                val on = Theme.accentArgb == c
-                Box(
-                    Modifier.size(36.dp).clip(CircleShape).background(Color(c.toInt()))
-                        .then(if (on) Modifier.border(3.dp, Txt, CircleShape) else Modifier)
-                        .clickable { Theme.accentArgb = c; Theme.save() },
-                )
+        Theme.palettes.forEachIndexed { i, pl ->
+            val on = Theme.paletteIdx == i
+            Row(
+                Modifier.fillMaxWidth().padding(vertical = 4.dp).clip(RoundedCornerShape(12.dp))
+                    .background(if (on) Card2 else Color.Transparent)
+                    .clickable { Theme.paletteIdx = i; Theme.save(); DouyinHolder.web?.reload() }
+                    .padding(horizontal = 10.dp, vertical = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(pl.name, fontSize = 15.sp, fontWeight = if (on) FontWeight.SemiBold else FontWeight.Normal, modifier = Modifier.weight(1f))
+                pl.c.forEach { col ->
+                    Box(Modifier.padding(start = 6.dp).size(22.dp).clip(CircleShape).background(col).border(1.dp, Line, CircleShape))
+                }
             }
         }
-        // 自定义：色相 / 鲜艳度 / 明暗
-        val hsl = remember(Theme.accentArgb) { FloatArray(3).also { androidx.core.graphics.ColorUtils.colorToHSL(Theme.accentArgb.toInt(), it) } }
-        var h by remember(Theme.accentArgb) { mutableFloatStateOf(hsl[0]) }
-        var s by remember(Theme.accentArgb) { mutableFloatStateOf(hsl[1]) }
-        var l by remember(Theme.accentArgb) { mutableFloatStateOf(hsl[2]) }
-        fun apply() { Theme.accentArgb = Color.hsl(h, s, l).toArgb().toLong() and 0xFFFFFFFFL; Theme.save() }
-        Text("色相", fontSize = 13.sp, color = Sub)
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Brush.horizontalGradient((0..6).map { Color.hsl(it * 60f % 360f, 0.8f, 0.55f) })))
-        Slider(h, { h = it }, valueRange = 0f..359f, onValueChangeFinished = { apply() }, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Color.Transparent, inactiveTrackColor = Color.Transparent))
-        Text("鲜艳度", fontSize = 13.sp, color = Sub)
-        Slider(s, { s = it }, valueRange = 0.1f..1f, onValueChangeFinished = { apply() }, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent))
-        Text("明暗", fontSize = 13.sp, color = Sub)
-        Slider(l, { l = it }, valueRange = 0.3f..0.8f, onValueChangeFinished = { apply() }, colors = SliderDefaults.colors(thumbColor = Accent, activeTrackColor = Accent))
     }
 
     Header("背景")

@@ -15,6 +15,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -57,29 +58,21 @@ private val IconDim = Color(0xA6FFFFFF)
 fun FloatingTabBar(tabs: List<String>, selected: Int, onSelect: (Int) -> Unit) {
     val shape = RoundedCornerShape(30.dp)
     Box(Modifier.fillMaxWidth().navigationBarsPadding().padding(start = 22.dp, end = 22.dp, bottom = 10.dp)) {
-        Row(
-            Modifier.fillMaxWidth().height(58.dp)
+        Box(
+            Modifier.fillMaxWidth().height(62.dp)
                 .glass(shape, BarFill)
                 .border(1.dp, BarLine, shape)
-                .padding(horizontal = 6.dp, vertical = 6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                .padding(horizontal = 4.dp, vertical = 4.dp),
         ) {
-            tabs.forEachIndexed { i, name ->
+            // 青音液态玻璃：按住拖动在选项间滑，松手吸附
+            com.qyin.liquidglass.compose.GlassTabs(
+                tabs.size, selected.coerceIn(0, tabs.size - 1), onSelect, Modifier.fillMaxSize(),
+                style = glassStyle(Color.White),
+            ) { i ->
                 val on = i == selected
-                val w by animateFloatAsState(if (on) 1.9f else 1f, spring(dampingRatio = 0.8f, stiffness = 500f), label = "tabw")
-                Row(
-                    Modifier.weight(w).fillMaxHeight().clip(RoundedCornerShape(24.dp))
-                        .background(if (on) Color(0x2EFFFFFF) else Color.Transparent)
-                        .then(if (on) Modifier.border(1.dp, Color(0x1AFFFFFF), RoundedCornerShape(24.dp)) else Modifier)
-                        .clickable(remember { MutableInteractionSource() }, null) { onSelect(i) },
-                    horizontalArrangement = Arrangement.Center,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Row(horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
                     TabIcon(i, if (on) Color.White else IconDim)
-                    AnimatedVisibility(on, enter = expandHorizontally() + fadeIn(), exit = shrinkHorizontally() + fadeOut()) {
-                        Text(name, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 7.dp))
-                    }
+                    if (on) Text(tabs[i], color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, modifier = Modifier.padding(start = 5.dp))
                 }
             }
         }
