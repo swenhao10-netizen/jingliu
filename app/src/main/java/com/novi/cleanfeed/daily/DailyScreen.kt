@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -64,20 +66,10 @@ fun DailyScreen() {
                     com.novi.cleanfeed.ui.DayNightToggle()
                 }
             }
-            var lastCat = -1
-            Daily.picks.forEach { pk ->
-                if (pk.cat != lastCat) {
-                    lastCat = pk.cat
-                    val c = pk.cat
-                    item(key = "h$c") { Text(Daily.CATS[c], fontSize = 15.sp, fontWeight = FontWeight.SemiBold, color = Accent, modifier = Modifier.padding(start = 4.dp, top = 8.dp)) }
-                }
-                item(key = pk.key) { PickCard(pk) }
-            }
+            items(Daily.picks, key = { it.key }) { PickCard(it) }
             item {
                 when {
-                    Daily.loading && !refreshing -> Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
-                        Loading()
-                    }
+                    Daily.loading && !refreshing && Daily.picks.isEmpty() -> Skeleton()
                     Daily.error != null && Daily.picks.isEmpty() -> ErrorBox(Daily.error!!, { scope.launch { Daily.build() } })
                     Daily.picks.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("今天就这些", color = Sub, fontSize = 14.sp)
@@ -115,6 +107,25 @@ private fun PickCard(pk: Pick) {
                 val sub = pk.z?.let { z -> (if (z.author.isNotBlank()) z.author + "：" else "") + z.excerpt } ?: pk.b!!.owner
                 if (sub.isNotBlank()) Text(sub, fontSize = 13.sp, color = Body, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
+        }
+    }
+}
+
+@Composable
+private fun Skeleton() {
+    val tr = androidx.compose.animation.core.rememberInfiniteTransition(label = "sk")
+    val x by tr.animateFloat(-1f, 2f, androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(1200)), label = "x")
+    val base = Card2
+    val hi = Txt.copy(alpha = 0.10f)
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(5) {
+            Box(
+                Modifier.fillMaxWidth().height(108.dp).clip(RoundedCornerShape(14.dp)).drawBehind {
+                    drawRect(base)
+                    val w = size.width
+                    drawRect(androidx.compose.ui.graphics.Brush.linearGradient(listOf(base, hi, base), start = androidx.compose.ui.geometry.Offset(w * x - w * .4f, 0f), end = androidx.compose.ui.geometry.Offset(w * x, size.height)))
+                },
+            )
         }
     }
 }

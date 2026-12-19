@@ -112,8 +112,9 @@ object Daily {
                 val zs = inCat.filter { it.z != null }; val bs = inCat.filter { it.b != null }
                 val chosen = (zs.take((q + 1) / 2) + bs.take(q / 2)).toMutableList()
                 inCat.forEach { if (chosen.size < q && it !in chosen) chosen += it }
-                out += chosen.sortedByDescending { it.score }
+                out += chosen
             }
+            out.sortByDescending { it.score }
             if (out.isEmpty()) throw RuntimeException(if (pool.isEmpty()) "知乎和 B 站都没拉到内容，检查网络或登录" else "今天没有够格的新内容")
             picks.clear(); picks.addAll(out); day = today()
             save(out, seen)
