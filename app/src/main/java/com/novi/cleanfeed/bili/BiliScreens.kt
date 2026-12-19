@@ -104,10 +104,12 @@ class BiliFeed(val loader: suspend (page: Int) -> List<BVideo>) {
             var tries = 0
             // 过滤后可能一页不剩，多拉几页
             while (got < 6 && tries < 4) {
-                page++; tries++
-                val list = loader(page).filter { seen.add(it.bvid) }
+                tries++
+                val list = loader(page + 1).filter { seen.add(it.bvid) }
+                page++
                 items.addAll(list); got += list.size
             }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e
         } catch (e: Exception) {
             error = e.message ?: "加载失败"
         } finally { loading = false }
@@ -146,7 +148,7 @@ fun BiliHome() {
 @Composable
 fun VideoGrid(feed: BiliFeed, top: androidx.compose.ui.unit.Dp = 0.dp) {
     val scope = rememberCoroutineScope()
-    val state = rememberLazyGridState()
+    val state = remember(feed) { androidx.compose.foundation.lazy.grid.LazyGridState() }
     var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(feed) { if (feed.items.isEmpty()) feed.more() }
     LaunchedEffect(feed, state) {

@@ -89,7 +89,7 @@ class ZFeed(val loader: suspend (next: String?) -> ZPage<ZItem>) {
                 next = p.next
                 if (p.next == null) end = true
             }
-        } catch (e: Exception) { error = e.message ?: "加载失败" } finally { loading = false }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "加载失败" } finally { loading = false }
     }
 
     suspend fun refresh() { items.clear(); seen.clear(); next = null; end = false; more() }
@@ -139,7 +139,8 @@ fun ZhihuHome() {
 @Composable
 fun ZList(feed: ZFeed, ranked: Boolean = false, top: androidx.compose.ui.unit.Dp = 0.dp) {
     val scope = rememberCoroutineScope()
-    val state = rememberLazyListState()
+    // 按 feed 区分滚动位置，切话题时不会带着上一个的位置
+    val state = remember(feed) { androidx.compose.foundation.lazy.LazyListState() }
     var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(feed) { if (feed.items.isEmpty()) feed.more() }
     LaunchedEffect(feed, state) {

@@ -312,7 +312,7 @@ if(SITE==='douyin'){
   if(C.skip){
     var last='';
     setInterval(function(){
-      if(!inFeed())return;var box=document.querySelector('[data-e2e="feed-active-video"]')||document;
+      if(window.__cfBg||!inFeed())return;var box=document.querySelector('[data-e2e="feed-active-video"]')||document;
       var desc=box.querySelector('[data-e2e="video-desc"],.video-info-detail');
       var au=box.querySelector('[data-e2e="feed-video-nickname"]');
       var text=desc?(desc.innerText||''):'';var a=au?(au.innerText||''):'';
