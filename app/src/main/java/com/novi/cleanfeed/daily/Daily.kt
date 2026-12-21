@@ -20,9 +20,16 @@ import org.json.JSONObject
 import java.time.LocalDate
 import kotlin.math.ln
 
-class Pick(val cat: Int, val score: Double, val reason: String, val z: ZItem? = null, val b: BVideo? = null) {
-    val key get() = z?.let { "z" + it.type + it.id } ?: ("b" + b!!.bvid)
-    val text get() = z?.let { it.title + " " + it.excerpt } ?: (b!!.title + " " + b.desc)
+class Pick(val cat: Int, val score: Double, val reason: String, val z: ZItem? = null, val b: BVideo? = null, val w: WItem? = null) {
+    val key get() = z?.let { "z" + it.type + it.id } ?: b?.let { "b" + it.bvid } ?: ("w" + w!!.src + w.id)
+    val src get() = if (z != null) "知乎" else if (b != null) "B站" else w!!.src
+}
+
+private fun <T> mix(groups: Collection<List<T>>): List<T> {
+    val its = groups.map { it.iterator() }
+    val out = ArrayList<T>()
+    while (its.any { it.hasNext() }) its.forEach { if (it.hasNext()) out += it.next() }
+    return out
 }
 
 object Daily {
@@ -101,6 +108,10 @@ object Daily {
                 val jobs = ArrayList<kotlinx.coroutines.Deferred<List<Pick>>>()
                 jobs += async { zq.withPermit { safe { zhFollow() } } }
                 if (BiliPlayer.loggedIn()) jobs += async { bq.withPermit { safe { BiliApi.followVideos().mapNotNull { v -> scoreB(v, true)?.let { (s, r) -> Pick(classify(v.title + " " + v.desc), s, r, b = v) } } } } }
+                jobs += async { safe { WebSrc.helloGithub().map { w -> web(w) } } }
+                if (WebSrc.on("gh")) jobs += async { safe { WebSrc.github().map { w -> web(w, 0) } } }
+                if (WebSrc.on("hn")) jobs += async { safe { WebSrc.hn().map { w -> web(w) } } }
+                if (WebSrc.on("v2")) jobs += async { safe { WebSrc.v2ex().map { w -> web(w) } } }
                 WORDS.forEachIndexed { ci, ws -> ws.forEach { w ->
                     jobs += async { zq.withPermit { safe { zhSearch(w, ci) } } }
                     for (pg in 1..2) jobs += async { bq.withPermit { safe { BiliApi.search(w, pg).mapNotNull { v -> scoreB(v, false)?.let { (s, r) -> Pick(ci, s, r, b = v) } } } } }
@@ -111,32 +122,21 @@ object Daily {
             val total = CATS.indices.sumOf { quota(it) }
             val chosen = LinkedHashSet<Pick>()
             for (ci in CATS.indices) {
-                val inCat = uniq.filter { it.cat == ci }
-                val q = quota(ci)
-                val zs = inCat.filter { it.z != null }.sortedByDescending { it.score }
-                val bs = inCat.filter { it.b != null }.sortedByDescending { it.score }
-                val c = (zs.take((q + 1) / 2) + bs.take(q / 2)).toMutableList()
-                (zs + bs).sortedByDescending { it.score }.forEach { if (c.size < q && it !in c) c += it }
-                chosen += c
+                val bySrc = uniq.filter { it.cat == ci }.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } }
+                chosen += mix(bySrc).take(quota(ci))
             }
-            val rest = uniq.filter { it !in chosen }
-            val rz = rest.filter { it.z != null }.sortedByDescending { it.score }.iterator()
-            val rb = rest.filter { it.b != null }.sortedByDescending { it.score }.iterator()
-            while (chosen.size < total && (rz.hasNext() || rb.hasNext())) {
-                val zc = chosen.count { it.z != null }
-                chosen += if ((zc * 2 < chosen.size && rz.hasNext()) || !rb.hasNext()) rz.next() else rb.next()
-            }
-            val zl = chosen.filter { it.z != null }.sortedByDescending { it.score }
-            val bl = chosen.filter { it.b != null }.sortedByDescending { it.score }
-            val out = ArrayList<Pick>()
-            for (i in 0 until maxOf(zl.size, bl.size)) {
-                if (i < zl.size) out += zl[i]
-                if (i < bl.size) out += bl[i]
-            }
+            val rest = uniq.filter { it !in chosen }.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } }
+            mix(rest).forEach { if (chosen.size < total) chosen += it }
+            val out = mix(chosen.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } })
             if (out.isEmpty()) throw RuntimeException(if (pool.isEmpty()) "知乎和 B 站都没拉到内容，检查网络或登录" else "今天没有够格的新内容")
             picks.clear(); picks.addAll(out); day = today()
             save(out, seen)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "生成失败" } finally { loading = false }
+    }
+
+    private fun web(w: WItem, cat: Int? = null): Pick {
+        val (sc, r) = WebSrc.score(w)
+        return Pick(cat ?: classify(w.title + " " + w.desc).let { if (it == 3 && w.src != "V2EX") 0 else it }, sc, r, w = w)
     }
 
     private suspend fun zhSearch(w: String, ci: Int): List<Pick> {
@@ -172,6 +172,7 @@ object Daily {
             val o = JSONObject().put("cat", pk.cat).put("score", pk.score).put("reason", pk.reason)
             pk.z?.let { z -> o.put("z", JSONObject().put("type", z.type).put("id", z.id).put("qid", z.questionId).put("title", z.title).put("excerpt", z.excerpt).put("author", z.author).put("vote", z.voteup).put("cm", z.comments)) }
             pk.b?.let { b -> o.put("b", JSONObject().put("bvid", b.bvid).put("aid", b.aid).put("cid", b.cid).put("title", b.title).put("cover", b.cover).put("owner", b.owner).put("view", b.view).put("dur", b.duration).put("desc", b.desc).put("like", b.like).put("fav", b.fav)) }
+            pk.w?.let { w -> o.put("w", JSONObject().put("src", w.src).put("id", w.id).put("title", w.title).put("desc", w.desc).put("author", w.author).put("url", w.url).put("n", w.n)) }
             arr.put(o)
         }
         val e = p.edit().putString("dailyDay", today()).putString("dailyPicks", arr.toString())
@@ -188,8 +189,9 @@ object Daily {
             val o = arr.getJSONObject(i)
             val z = o.optJSONObject("z")?.let { ZItem(it.getString("type"), it.getString("id"), it.optString("qid"), it.optString("title"), it.optString("excerpt"), it.optString("author"), it.optInt("vote"), it.optInt("cm")) }
             val b = o.optJSONObject("b")?.let { BVideo(it.getString("bvid"), it.optLong("aid"), it.optLong("cid"), it.optString("title"), it.optString("cover"), it.optString("owner"), it.optLong("view"), it.optInt("dur"), it.optString("desc"), it.optLong("like", -1), it.optLong("fav", -1)) }
-            if (z == null && b == null) continue
-            out += Pick(o.optInt("cat", 3), o.optDouble("score"), o.optString("reason"), z, b)
+            val w = o.optJSONObject("w")?.let { WItem(it.optString("src"), it.optString("id"), it.optString("title"), it.optString("desc"), it.optString("author"), it.optString("url"), it.optLong("n")) }
+            if (z == null && b == null && w == null) continue
+            out += Pick(o.optInt("cat", 3), o.optDouble("score"), o.optString("reason"), z, b, w)
         }
         picks.clear(); picks.addAll(out)
     }

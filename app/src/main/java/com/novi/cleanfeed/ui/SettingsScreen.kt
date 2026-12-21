@@ -183,6 +183,12 @@ private fun DailyPrefs() {
         }
     }
 }
+    var more by remember { mutableStateOf(com.novi.cleanfeed.daily.WebSrc.EXTRA.any { com.novi.cleanfeed.daily.WebSrc.on(it.first) }) }
+    Text(if (more) "更多来源" else "更多来源 ›", color = Sub.copy(alpha = 0.6f), fontSize = 12.sp, modifier = Modifier.padding(start = 4.dp, top = 28.dp, bottom = 8.dp).clickable { more = true })
+    if (more) Group {
+        com.novi.cleanfeed.daily.WebSrc.EXTRA.forEach { (k, n) -> PrefSwitch("src_$k", false, n, "可能需要代理，连不上会跳过") }
+    }
+
 
 /** 设置二级页 */
 @Composable

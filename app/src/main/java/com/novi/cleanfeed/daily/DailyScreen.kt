@@ -83,16 +83,18 @@ fun DailyScreen() {
 
 @Composable
 private fun PickCard(pk: Pick) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     val shape = RoundedCornerShape(14.dp)
     Column(
         Modifier.fillMaxWidth().glass(shape).clip(shape).clickable {
             pk.z?.let { z -> if (z.type == "question") Nav.go(Screen.ZQuestion(z)) else Nav.go(Screen.ZAnswer(z)) }
             pk.b?.let { b -> Nav.go(Screen.BiliVideo(b)) }
+            pk.w?.let { w -> runCatching { ctx.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(w.url))) } }
         }.padding(14.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text(
-                (if (pk.z != null) "知乎" else "B站") + " · " + pk.reason,
+                pk.src + " · " + pk.reason,
                 fontSize = 12.sp, color = Sub, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis,
             )
             Text("不感兴趣", fontSize = 12.sp, color = Sub, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Daily.dismiss(pk) }.padding(horizontal = 8.dp, vertical = 2.dp))
@@ -104,8 +106,8 @@ private fun PickCard(pk: Pick) {
                 }
             }
             Column(Modifier.weight(1f)) {
-                Text(pk.z?.title ?: pk.b!!.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Txt, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                val sub = pk.z?.let { z -> (if (z.author.isNotBlank()) z.author + "：" else "") + z.excerpt } ?: pk.b!!.owner
+                Text(pk.z?.title ?: pk.b?.title ?: pk.w!!.title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, color = Txt, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                val sub = pk.z?.let { z -> (if (z.author.isNotBlank()) z.author + "：" else "") + z.excerpt } ?: pk.b?.owner ?: pk.w!!.let { w -> (if (w.author.isNotBlank()) w.author + "：" else "") + w.desc }
                 if (sub.isNotBlank()) Text(sub, fontSize = 13.sp, color = Body, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 4.dp))
             }
         }
