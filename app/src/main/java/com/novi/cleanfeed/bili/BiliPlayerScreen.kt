@@ -150,6 +150,14 @@ fun BiliVideoScreen(v0: BVideo) {
     }
     fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
 
+    val hostView = androidx.compose.ui.platform.LocalView.current
+    DisposableEffect(player) {
+        val l = object : androidx.media3.common.Player.Listener {
+            override fun onIsPlayingChanged(isPlaying: Boolean) { hostView.keepScreenOn = isPlaying }
+        }
+        player.addListener(l)
+        onDispose { player.removeListener(l); hostView.keepScreenOn = false }
+    }
     val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
     DisposableEffect(lifecycle) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) player.pause() }
