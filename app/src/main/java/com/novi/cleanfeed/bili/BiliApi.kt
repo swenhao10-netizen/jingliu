@@ -112,7 +112,7 @@ object BiliApi {
     }
 
     /** 过滤：屏蔽词 + 最短时长 + 最少播放 */
-    fun filter(list: List<BVideo>): List<BVideo> {
+    fun filter(list: List<BVideo>, record: Boolean = true): List<BVideo> {
         val minDur = Rules.prefs.getInt("biliMinDur", 0)
         val minPlay = Rules.prefs.getInt("biliMinPlay", 0)
         val minLike = Rules.prefs.getInt("biliMinLikePermille", 0)
@@ -121,7 +121,7 @@ object BiliApi {
                 ?: if (minDur > 0 && v.duration in 1 until minDur) "时长<${minDur}秒" else null
                 ?: if (minPlay > 0 && v.view in 0 until minPlay.toLong()) "播放<$minPlay" else null
                 ?: if (minLike > 0 && v.view > 1000 && v.like >= 0 && v.like * 1000 < v.view * minLike) "点赞率低" else null
-            if (why != null) Rules.record("B站", why, v.title)
+            if (why != null && record) Rules.record("B站", why, v.title)
             why == null
         }
     }
@@ -141,13 +141,13 @@ object BiliApi {
         return filter((0 until list.length()).mapNotNull { fromCard(list.getJSONObject(it)) })
     }
 
-    suspend fun search(keyword: String, page: Int): List<BVideo> {
+    suspend fun search(keyword: String, page: Int, record: Boolean = true): List<BVideo> {
         ensureBuvid()
         val res = signedJson("https://api.bilibili.com/x/web-interface/wbi/search/type", mapOf("search_type" to "video", "keyword" to keyword, "page" to page)).optJSONObject("data")?.optJSONArray("result") ?: return emptyList()
-        return filter((0 until res.length()).mapNotNull { fromCard(res.getJSONObject(it)) })
+        return filter((0 until res.length()).mapNotNull { fromCard(res.getJSONObject(it)) }, record)
     }
 
-    suspend fun followVideos(): List<BVideo> {
+    suspend fun followVideos(record: Boolean = true): List<BVideo> {
         ensureBuvid()
         val items = Http.getJson("https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all?type=video&timezone_offset=-480", HEADERS)
             .optJSONObject("data")?.optJSONArray("items") ?: return emptyList()
@@ -164,7 +164,7 @@ object BiliApi {
                 duration = parseDuration(a.optString("duration_text")), desc = a.optString("desc"),
             )
         }
-        return filter(out)
+        return filter(out, record)
     }
 
     private fun parseCount(s: String): Long {

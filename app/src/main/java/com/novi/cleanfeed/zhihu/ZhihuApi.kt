@@ -89,16 +89,16 @@ object ZhihuApi {
         )
     }
 
-    private fun filterItems(list: List<ZItem>): List<ZItem> = list.filter {
+    private fun filterItems(list: List<ZItem>, record: Boolean): List<ZItem> = list.filter {
         val minVote = Rules.prefs.getInt("zhMinVote", 0)
         val why = Rules.check(it.title, it.excerpt, it.author)
             ?: if (Rules.prefs.getBoolean("zhHideArticle", false) && it.type == "article") "隐藏文章" else null
             ?: if (minVote > 0 && it.type == "answer" && it.voteup in 0 until minVote) "赞同<$minVote" else null
-        if (why != null) Rules.record("知乎", why, it.title)
+        if (why != null && record) Rules.record("知乎", why, it.title)
         why == null
     }
 
-    private fun parseFeedPage(o: JSONObject): ZPage<ZItem> {
+    private fun parseFeedPage(o: JSONObject, record: Boolean = true): ZPage<ZItem> {
         val arr = o.optJSONArray("data")
         val out = ArrayList<ZItem>()
         if (arr != null) for (i in 0 until arr.length()) {
@@ -110,15 +110,15 @@ object ZhihuApi {
         }
         val paging = o.optJSONObject("paging")
         val next = paging?.takeIf { !it.optBoolean("is_end", false) }?.optString("next")?.takeIf { it.isNotBlank() }?.replace("http://", "https://")
-        return ZPage(filterItems(out), next)
+        return ZPage(filterItems(out, record), next)
     }
 
     suspend fun recommend(next: String?): ZPage<ZItem> =
         parseFeedPage(get(next ?: "https://www.zhihu.com/api/v3/feed/topstory/recommend?desktop=true&limit=10"))
 
     /** 关注流：关注的人的动态（发布/赞同），接口是 moments，不是 feed/topstory/follow */
-    suspend fun following(next: String?): ZPage<ZItem> =
-        parseFeedPage(get(next ?: "https://www.zhihu.com/api/v3/moments?limit=10&desktop=true"))
+    suspend fun following(next: String?, record: Boolean = true): ZPage<ZItem> =
+        parseFeedPage(get(next ?: "https://www.zhihu.com/api/v3/moments?limit=10&desktop=true"), record)
 
     /** 话题精选：按话题词逐个搜索聚合，按赞同排序；复用已验通的 search 解析，不依赖话题 ID */
     val topicWords = listOf("计算机网络", "Linux", "Java", "人工智能", "搞钱副业", "心理学", "历史", "健身增肌", "AIGC短视频")
@@ -142,10 +142,10 @@ object ZhihuApi {
     suspend fun questionAnswers(qid: String, next: String?): ZPage<ZItem> =
         parseFeedPage(get(next ?: "https://www.zhihu.com/api/v4/questions/$qid/feeds?limit=10"))
 
-    suspend fun search(q: String, next: String?): ZPage<ZItem> {
+    suspend fun search(q: String, next: String?, record: Boolean = true): ZPage<ZItem> {
         val url = next ?: ("https://www.zhihu.com/api/v4/search_v3?gk_version=gz-gaokao&t=general&q=" + URLEncoder.encode(q, "UTF-8") +
             "&correction=1&offset=0&limit=20&search_source=Normal&show_all_topics=0")
-        return parseFeedPage(get(url))
+        return parseFeedPage(get(url), record)
     }
 
     /** 回答/文章正文 HTML + 赞同状态 */
