@@ -51,7 +51,14 @@ object BiliApi {
         return k
     }
 
-    suspend fun signedUrl(base: String, params: Map<String, Any>): String = signed(base, params)
+    suspend fun signedJson(base: String, params: Map<String, Any>): JSONObject {
+        val o = Http.getJson(signed(base, params), HEADERS)
+        if (o.optInt("code") !in WBI_REJECT) return o
+        mixinKey = null
+        return Http.getJson(signed(base, params), HEADERS)
+    }
+
+    private val WBI_REJECT = setOf(-352, -403)
 
     private suspend fun signed(base: String, params: Map<String, Any>): String {
         val p = params.toMutableMap()
@@ -121,11 +128,10 @@ object BiliApi {
 
     suspend fun recommend(freshIdx: Int): List<BVideo> {
         ensureBuvid()
-        val url = signed(
+        val items = signedJson(
             "https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd",
             mapOf("ps" to 20, "fresh_idx" to freshIdx, "fresh_idx_1h" to freshIdx, "fresh_type" to 4, "feed_version" to "V8", "brush" to freshIdx),
-        )
-        val items = Http.getJson(url, HEADERS).optJSONObject("data")?.optJSONArray("item") ?: return emptyList()
+        ).optJSONObject("data")?.optJSONArray("item") ?: return emptyList()
         return filter((0 until items.length()).mapNotNull { i -> items.getJSONObject(i).takeIf { it.optString("goto") == "av" }?.let { fromCard(it) } })
     }
 
@@ -137,8 +143,7 @@ object BiliApi {
 
     suspend fun search(keyword: String, page: Int): List<BVideo> {
         ensureBuvid()
-        val url = signed("https://api.bilibili.com/x/web-interface/wbi/search/type", mapOf("search_type" to "video", "keyword" to keyword, "page" to page))
-        val res = Http.getJson(url, HEADERS).optJSONObject("data")?.optJSONArray("result") ?: return emptyList()
+        val res = signedJson("https://api.bilibili.com/x/web-interface/wbi/search/type", mapOf("search_type" to "video", "keyword" to keyword, "page" to page)).optJSONObject("data")?.optJSONArray("result") ?: return emptyList()
         return filter((0 until res.length()).mapNotNull { fromCard(res.getJSONObject(it)) })
     }
 
@@ -182,17 +187,6 @@ object BiliApi {
         return BDetail(v, d.optString("desc"), stat.optLong("like"), stat.optLong("coin"), stat.optLong("favorite"), stat.optLong("reply"), d.optLong("pubdate"))
     }
 
-    /** 返回 MP4 直链（登录后清晰度更高）。 */
-    suspend fun playUrl(bvid: String, cid: Long): String {
-        val loggedIn = Http.cookie("https://www.bilibili.com", "SESSDATA") != null
-        val url = signed(
-            "https://api.bilibili.com/x/player/wbi/playurl",
-            mapOf("bvid" to bvid, "cid" to cid, "qn" to if (loggedIn) 80 else 64, "fnval" to 1, "fnver" to 0, "fourk" to 0, "platform" to "html5", "high_quality" to 1),
-        )
-        val d = Http.getJson(url, HEADERS).getJSONObject("data")
-        return d.getJSONArray("durl").getJSONObject(0).getString("url")
-    }
-
     suspend fun replies(aid: Long, pn: Int): List<BReply> {
         val d = Http.getJson("https://api.bilibili.com/x/v2/reply?type=1&oid=$aid&sort=1&ps=20&pn=$pn", HEADERS).optJSONObject("data") ?: return emptyList()
         val arr = d.optJSONArray("replies") ?: return emptyList()
@@ -231,11 +225,11 @@ object BiliPlayer {
     fun loggedIn() = Http.cookie("https://www.bilibili.com", "SESSDATA") != null
 
     suspend fun play(bvid: String, cid: Long, qn: Int): BPlay {
-        val url = BiliApi.signedUrl(
+        val o = BiliApi.signedJson(
             "https://api.bilibili.com/x/player/wbi/playurl",
             mapOf("bvid" to bvid, "cid" to cid, "qn" to qn.coerceAtMost(MP4_MAX_QN), "fnval" to 1, "fnver" to 0, "fourk" to 0, "platform" to "html5", "high_quality" to 1),
         )
-        val d = Http.getJson(url, H).getJSONObject("data")
+        val d = o.optJSONObject("data") ?: throw RuntimeException(o.optString("message", "播放地址获取失败"))
         val aq = d.optJSONArray("accept_quality")
         val ad = d.optJSONArray("accept_description")
         val qs = mp4Qualities(if (aq != null) (0 until aq.length()).map { BQuality(aq.getInt(it), ad?.optString(it) ?: aq.getInt(it).toString()) } else emptyList())
@@ -243,8 +237,7 @@ object BiliPlayer {
     }
 
     suspend fun subtitles(bvid: String, cid: Long): List<BSubtitle> {
-        val url = BiliApi.signedUrl("https://api.bilibili.com/x/player/wbi/v2", mapOf("bvid" to bvid, "cid" to cid))
-        val arr = Http.getJson(url, H).optJSONObject("data")?.optJSONObject("subtitle")?.optJSONArray("subtitles") ?: return emptyList()
+        val arr = BiliApi.signedJson("https://api.bilibili.com/x/player/wbi/v2", mapOf("bvid" to bvid, "cid" to cid)).optJSONObject("data")?.optJSONObject("subtitle")?.optJSONArray("subtitles") ?: return emptyList()
         return (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull {
             val u = it.optString("subtitle_url")
             if (u.isBlank()) null else BSubtitle(it.optString("lan_doc", "字幕"), if (u.startsWith("//")) "https:$u" else u)
