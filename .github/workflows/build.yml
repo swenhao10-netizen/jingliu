@@ -31,12 +31,15 @@ jobs:
         with:
           name: jingliu-apk
           path: jingliu.apk
+      - name: Version
+        id: v
+        run: echo "v=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)" >> "$GITHUB_OUTPUT"
       - name: Publish to nightly release
         if: github.event_name != 'pull_request'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: nightly
-          name: 净流 最新构建
+          name: 净流 ${{ steps.v.outputs.v }}
           prerelease: true
           files: jingliu.apk
-          body: "每次推送自动构建。手机直接下载 jingliu.apk 安装。"
+          body: "净流 ${{ steps.v.outputs.v }}，每次推送自动构建。下载 jingliu.apk 覆盖安装。"
