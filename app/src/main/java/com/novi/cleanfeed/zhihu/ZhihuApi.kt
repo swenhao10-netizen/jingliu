@@ -218,7 +218,7 @@ object ZhihuApi {
             if (why != null) Rules.record("知乎评论", why, cm.content) else out += cm
         }
         val paging = o.optJSONObject("paging")
-        val nx = paging?.takeIf { !it.optBoolean("is_end", false) }?.optString("next")?.takeIf { it.isNotBlank() }
+        val nx = paging?.takeIf { !it.optBoolean("is_end", false) }?.optString("next")?.takeIf { it.isNotBlank() }?.replace("http://", "https://")
         return ZPage(out, nx)
     }
 }
