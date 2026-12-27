@@ -223,6 +223,9 @@ data class BFolder(val id: Long, val title: String, val faved: Boolean)
 
 /** 播放器相关：画质、字幕、弹幕、三连。接口参考 PiliPlus / bilibili-API-collect。 */
 object BiliPlayer {
+    private const val MP4_MAX_QN = 80
+    fun mp4Qualities(qs: List<BQuality>) = qs.filter { it.qn <= MP4_MAX_QN }
+
     private val H get() = BiliApi.playHeaders
     private fun csrf() = Http.cookie("https://www.bilibili.com", "bili_jct")
     fun loggedIn() = Http.cookie("https://www.bilibili.com", "SESSDATA") != null
@@ -230,12 +233,12 @@ object BiliPlayer {
     suspend fun play(bvid: String, cid: Long, qn: Int): BPlay {
         val url = BiliApi.signedUrl(
             "https://api.bilibili.com/x/player/wbi/playurl",
-            mapOf("bvid" to bvid, "cid" to cid, "qn" to qn, "fnval" to 1, "fnver" to 0, "fourk" to 1, "platform" to "html5", "high_quality" to 1),
+            mapOf("bvid" to bvid, "cid" to cid, "qn" to qn.coerceAtMost(MP4_MAX_QN), "fnval" to 1, "fnver" to 0, "fourk" to 0, "platform" to "html5", "high_quality" to 1),
         )
         val d = Http.getJson(url, H).getJSONObject("data")
         val aq = d.optJSONArray("accept_quality")
         val ad = d.optJSONArray("accept_description")
-        val qs = if (aq != null) (0 until aq.length()).map { BQuality(aq.getInt(it), ad?.optString(it) ?: aq.getInt(it).toString()) } else emptyList()
+        val qs = mp4Qualities(if (aq != null) (0 until aq.length()).map { BQuality(aq.getInt(it), ad?.optString(it) ?: aq.getInt(it).toString()) } else emptyList())
         return BPlay(d.getJSONArray("durl").getJSONObject(0).getString("url"), d.optInt("quality", qn), qs)
     }
 
