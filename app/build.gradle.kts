@@ -58,4 +58,5 @@ dependencies {
     // 磨砂/液态玻璃：github.com/Kyant0/AndroidLiquidGlass（Apache-2.0），沿用知行的做法。模糊需 Android 12+
     implementation("io.github.kyant0:backdrop:1.0.0")
     implementation("io.github.kyant0:capsule:2.1.1")
+    testImplementation("junit:junit:4.13.2")
 }
