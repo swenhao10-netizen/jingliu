@@ -177,8 +177,9 @@ object BiliApi {
     }
 
     suspend fun detail(bvid: String): BDetail {
-        val d = Http.getJson("https://api.bilibili.com/x/web-interface/view?bvid=$bvid", HEADERS).getJSONObject("data")
-        val stat = d.getJSONObject("stat")
+        val o = Http.getJson("https://api.bilibili.com/x/web-interface/view?bvid=$bvid", HEADERS)
+        val d = o.optJSONObject("data") ?: throw RuntimeException(o.optString("message").ifBlank { "视频不可看" })
+        val stat = d.optJSONObject("stat") ?: JSONObject()
         val v = BVideo(
             bvid = bvid, aid = d.optLong("aid"), cid = d.optLong("cid"), title = d.optString("title"),
             cover = d.optString("pic").replace("http://", "https://"), owner = d.optJSONObject("owner")?.optString("name") ?: "",
