@@ -59,12 +59,11 @@ object Rules {
         val a = ArrayList<String>()
         for (l in activeRules()) {
             if (l.startsWith("!") || l.startsWith("#")) continue
-            if (l.length > 2 && l.startsWith("/") && l.lastIndexOf('/') > 0) {
-                val k = l.lastIndexOf('/')
-                val flags = l.substring(k + 1)
-                runCatching {
-                    r += Regex(l.substring(1, k), if (flags.contains('i') || flags.isEmpty()) setOf(RegexOption.IGNORE_CASE) else emptySet()) to l
-                }
+            val re = ruleRegex(l)
+            if (re != null) {
+                r += re to l
+            } else if (isRegexRule(l)) {
+                continue
             } else if (l.startsWith("@") && l.length > 1) {
                 a += norm(l.substring(1))
             } else {
@@ -74,6 +73,13 @@ object Rules {
         }
         words = w; regexes = r; authors = a
         whites = whiteList().map { norm(it) }.filter { it.isNotEmpty() }
+    }
+
+    private fun isRegexRule(l: String) = l.length > 2 && l.startsWith("/") && l.lastIndexOf('/') > 0
+
+    fun ruleRegex(l: String): Regex? {
+        if (!isRegexRule(l)) return null
+        return runCatching { Regex(l.substring(1, l.lastIndexOf('/')), RegexOption.IGNORE_CASE) }.getOrNull()
     }
 
     /** 命中返回规则原文，否则 null。title 和 text 分开传，按匹配范围设置决定看哪些。 */

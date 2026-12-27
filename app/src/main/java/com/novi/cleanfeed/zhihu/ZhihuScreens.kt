@@ -236,7 +236,7 @@ fun ZhihuAnswerScreen(item: ZItem) {
         try {
             val p = ZhihuApi.comments(item, cNext)
             comments.addAll(p.items); cNext = p.next; if (p.next == null) cEnd = true
-        } catch (_: Exception) { cEnd = true } finally { cLoading = false }
+        } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { toast(e.message ?: "评论加载失败") } finally { cLoading = false }
     }
     LaunchedEffect(item.id) { loadContent() }
 

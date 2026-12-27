@@ -11,7 +11,13 @@ import com.novi.cleanfeed.rules.Rules
 import com.novi.cleanfeed.zhihu.ZItem
 import com.novi.cleanfeed.zhihu.ZhihuApi
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.withPermit
@@ -88,51 +94,64 @@ object Daily {
 
     private fun fmt(n: Long) = if (n >= 10000) "%.1f万".format(n / 10000.0) else n.toString()
 
-    suspend fun ensure() {
-        if (day == today() && picks.isNotEmpty()) return
-        if (p.getString("dailyDay", "") == today()) {
-            runCatching { load(JSONArray(p.getString("dailyPicks", "[]"))) }
-            if (picks.isNotEmpty()) { day = today(); return }
+    enum class Cache { SAVED, BUILD }
+    fun cacheState(savedDay: String?, today: String) = if (savedDay == today) Cache.SAVED else Cache.BUILD
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+    private var job: Job? = null
+
+    fun ensure() {
+        if (day == today() || loading) return
+        when (cacheState(p.getString("dailyDay", ""), today())) {
+            Cache.SAVED -> { runCatching { load(JSONArray(p.getString("dailyPicks", "[]"))) }; day = today() }
+            Cache.BUILD -> refresh()
         }
-        build()
     }
 
-    suspend fun build() {
-        if (loading) return
+    fun refresh(): Job = job?.takeIf { it.isActive } ?: scope.launch { build() }.also { job = it }
+
+    private suspend fun build() {
         loading = true; error = null
         try {
-            val seen = JSONArray(p.getString("dailySeen", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toHashSet() }
-            val zq = kotlinx.coroutines.sync.Semaphore(2)
-            val bq = kotlinx.coroutines.sync.Semaphore(2)
-            val pool = coroutineScope {
-                val jobs = ArrayList<kotlinx.coroutines.Deferred<List<Pick>>>()
-                jobs += async { zq.withPermit { safe { zhFollow() } } }
-                if (BiliPlayer.loggedIn()) jobs += async { bq.withPermit { safe { BiliApi.followVideos().mapNotNull { v -> scoreB(v, true)?.let { (s, r) -> Pick(classify(v.title + " " + v.desc), s, r, b = v) } } } } }
-                jobs += async { safe { WebSrc.helloGithub().map { w -> web(w) } } }
-                if (WebSrc.on("gh")) jobs += async { safe { WebSrc.github().map { w -> web(w, 0) } } }
-                if (WebSrc.on("hn")) jobs += async { safe { WebSrc.hn().map { w -> web(w) } } }
-                if (WebSrc.on("v2")) jobs += async { safe { WebSrc.v2ex().map { w -> web(w) } } }
-                WORDS.forEachIndexed { ci, ws -> ws.forEach { w ->
-                    jobs += async { zq.withPermit { safe { zhSearch(w, ci) } } }
-                    for (pg in 1..2) jobs += async { bq.withPermit { safe { BiliApi.search(w, pg).mapNotNull { v -> scoreB(v, false)?.let { (s, r) -> Pick(ci, s, r, b = v) } } } } }
-                } }
-                jobs.awaitAll().flatten()
-            }
-            val uniq = pool.filter { it.key !in seen }.groupBy { it.key }.map { (_, v) -> v.maxBy { it.score } }
-            val total = CATS.indices.sumOf { quota(it) }
-            val chosen = LinkedHashSet<Pick>()
-            for (ci in CATS.indices) {
-                val bySrc = uniq.filter { it.cat == ci }.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } }
-                chosen += mix(bySrc).take(quota(ci))
-            }
-            val rest = uniq.filter { it !in chosen }.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } }
-            mix(rest).forEach { if (chosen.size < total) chosen += it }
-            val out = mix(chosen.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } })
-            if (out.isEmpty()) throw RuntimeException(if (pool.isEmpty()) "知乎和 B 站都没拉到内容，检查网络或登录" else "今天没有够格的新内容")
+            val out = withContext(Dispatchers.Default) { collect() }
             picks.clear(); picks.addAll(out); day = today()
-            save(out, seen)
         } catch (e: CancellationException) { throw e } catch (e: Exception) { error = e.message ?: "生成失败" } finally { loading = false }
     }
+
+    private suspend fun collect(): List<Pick> {
+        val seen = JSONArray(p.getString("dailySeen", "[]")).let { a -> (0 until a.length()).map { a.getString(it) }.toHashSet() }
+        val zq = kotlinx.coroutines.sync.Semaphore(2)
+        val bq = kotlinx.coroutines.sync.Semaphore(2)
+        val pool = coroutineScope {
+            val jobs = ArrayList<kotlinx.coroutines.Deferred<List<Pick>>>()
+            jobs += async { zq.withPermit { safe { zhFollow() } } }
+            if (BiliPlayer.loggedIn()) jobs += async { bq.withPermit { safe { BiliApi.followVideos(record = false).mapNotNull { v -> scoreB(v, true)?.let { (s, r) -> Pick(classify(v.title + " " + v.desc), s, r, b = v) } } } } }
+            jobs += async { safe { webPicks(WebSrc.helloGithub()) } }
+            if (WebSrc.on("gh")) jobs += async { safe { webPicks(WebSrc.github(), 0) } }
+            if (WebSrc.on("hn")) jobs += async { safe { webPicks(WebSrc.hn()) } }
+            if (WebSrc.on("v2")) jobs += async { safe { webPicks(WebSrc.v2ex()) } }
+            WORDS.forEachIndexed { ci, ws -> ws.forEach { w ->
+                jobs += async { zq.withPermit { safe { zhSearch(w, ci) } } }
+                for (pg in 1..2) jobs += async { bq.withPermit { safe { BiliApi.search(w, pg, record = false).mapNotNull { v -> scoreB(v, false)?.let { (s, r) -> Pick(ci, s, r, b = v) } } } } }
+            } }
+            jobs.awaitAll().flatten()
+        }
+        val uniq = pool.filter { it.key !in seen }.groupBy { it.key }.map { (_, v) -> v.maxBy { it.score } }
+        val total = CATS.indices.sumOf { quota(it) }
+        val chosen = LinkedHashSet<Pick>()
+        for (ci in CATS.indices) {
+            val bySrc = uniq.filter { it.cat == ci }.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } }
+            chosen += mix(bySrc).take(quota(ci))
+        }
+        val rest = uniq.filter { it !in chosen }.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } }
+        mix(rest).forEach { if (chosen.size < total) chosen += it }
+        val out = mix(chosen.groupBy { it.src }.values.map { l -> l.sortedByDescending { it.score } })
+        if (out.isEmpty()) throw RuntimeException(if (pool.isEmpty()) "知乎和 B 站都没拉到内容，检查网络或登录" else "今天没有够格的新内容")
+        save(out, seen)
+        return out
+    }
+
+    private fun webPicks(list: List<WItem>, cat: Int? = null) = list.filter { Rules.check(it.title, it.desc, it.author) == null }.map { web(it, cat) }
 
     private fun web(w: WItem, cat: Int? = null): Pick {
         val (sc, r) = WebSrc.score(w)
@@ -143,7 +162,7 @@ object Daily {
         val out = ArrayList<Pick>()
         var next: String? = null
         repeat(2) {
-            val pg = ZhihuApi.search(w, next)
+            val pg = ZhihuApi.search(w, next, record = false)
             pg.items.forEach { z -> scoreZ(z)?.let { (s, r) -> out += Pick(ci, s, r, z = z) } }
             next = pg.next ?: return out
         }
@@ -155,7 +174,7 @@ object Daily {
         val out = ArrayList<Pick>()
         var next: String? = null
         repeat(2) {
-            val pg = ZhihuApi.following(next)
+            val pg = ZhihuApi.following(next, record = false)
             pg.items.forEach { z -> scoreZ(z)?.let { (s, r) -> out += Pick(classify(z.title + " " + z.excerpt), s + 2, "关注的人 · $r", z = z) } }
             next = pg.next ?: return out
         }

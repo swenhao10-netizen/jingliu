@@ -51,7 +51,14 @@ object BiliApi {
         return k
     }
 
-    suspend fun signedUrl(base: String, params: Map<String, Any>): String = signed(base, params)
+    suspend fun signedJson(base: String, params: Map<String, Any>): JSONObject {
+        val o = Http.getJson(signed(base, params), HEADERS)
+        if (o.optInt("code") !in WBI_REJECT) return o
+        mixinKey = null
+        return Http.getJson(signed(base, params), HEADERS)
+    }
+
+    private val WBI_REJECT = setOf(-352, -403)
 
     private suspend fun signed(base: String, params: Map<String, Any>): String {
         val p = params.toMutableMap()
@@ -105,7 +112,7 @@ object BiliApi {
     }
 
     /** 过滤：屏蔽词 + 最短时长 + 最少播放 */
-    fun filter(list: List<BVideo>): List<BVideo> {
+    fun filter(list: List<BVideo>, record: Boolean = true): List<BVideo> {
         val minDur = Rules.prefs.getInt("biliMinDur", 0)
         val minPlay = Rules.prefs.getInt("biliMinPlay", 0)
         val minLike = Rules.prefs.getInt("biliMinLikePermille", 0)
@@ -114,18 +121,17 @@ object BiliApi {
                 ?: if (minDur > 0 && v.duration in 1 until minDur) "时长<${minDur}秒" else null
                 ?: if (minPlay > 0 && v.view in 0 until minPlay.toLong()) "播放<$minPlay" else null
                 ?: if (minLike > 0 && v.view > 1000 && v.like >= 0 && v.like * 1000 < v.view * minLike) "点赞率低" else null
-            if (why != null) Rules.record("B站", why, v.title)
+            if (why != null && record) Rules.record("B站", why, v.title)
             why == null
         }
     }
 
     suspend fun recommend(freshIdx: Int): List<BVideo> {
         ensureBuvid()
-        val url = signed(
+        val items = signedJson(
             "https://api.bilibili.com/x/web-interface/wbi/index/top/feed/rcmd",
             mapOf("ps" to 20, "fresh_idx" to freshIdx, "fresh_idx_1h" to freshIdx, "fresh_type" to 4, "feed_version" to "V8", "brush" to freshIdx),
-        )
-        val items = Http.getJson(url, HEADERS).optJSONObject("data")?.optJSONArray("item") ?: return emptyList()
+        ).optJSONObject("data")?.optJSONArray("item") ?: return emptyList()
         return filter((0 until items.length()).mapNotNull { i -> items.getJSONObject(i).takeIf { it.optString("goto") == "av" }?.let { fromCard(it) } })
     }
 
@@ -135,14 +141,13 @@ object BiliApi {
         return filter((0 until list.length()).mapNotNull { fromCard(list.getJSONObject(it)) })
     }
 
-    suspend fun search(keyword: String, page: Int): List<BVideo> {
+    suspend fun search(keyword: String, page: Int, record: Boolean = true): List<BVideo> {
         ensureBuvid()
-        val url = signed("https://api.bilibili.com/x/web-interface/wbi/search/type", mapOf("search_type" to "video", "keyword" to keyword, "page" to page))
-        val res = Http.getJson(url, HEADERS).optJSONObject("data")?.optJSONArray("result") ?: return emptyList()
-        return filter((0 until res.length()).mapNotNull { fromCard(res.getJSONObject(it)) })
+        val res = signedJson("https://api.bilibili.com/x/web-interface/wbi/search/type", mapOf("search_type" to "video", "keyword" to keyword, "page" to page)).optJSONObject("data")?.optJSONArray("result") ?: return emptyList()
+        return filter((0 until res.length()).mapNotNull { fromCard(res.getJSONObject(it)) }, record)
     }
 
-    suspend fun followVideos(): List<BVideo> {
+    suspend fun followVideos(record: Boolean = true): List<BVideo> {
         ensureBuvid()
         val items = Http.getJson("https://api.bilibili.com/x/polymer/web-dynamic/v1/feed/all?type=video&timezone_offset=-480", HEADERS)
             .optJSONObject("data")?.optJSONArray("items") ?: return emptyList()
@@ -159,7 +164,7 @@ object BiliApi {
                 duration = parseDuration(a.optString("duration_text")), desc = a.optString("desc"),
             )
         }
-        return filter(out)
+        return filter(out, record)
     }
 
     private fun parseCount(s: String): Long {
@@ -172,25 +177,15 @@ object BiliApi {
     }
 
     suspend fun detail(bvid: String): BDetail {
-        val d = Http.getJson("https://api.bilibili.com/x/web-interface/view?bvid=$bvid", HEADERS).getJSONObject("data")
-        val stat = d.getJSONObject("stat")
+        val o = Http.getJson("https://api.bilibili.com/x/web-interface/view?bvid=$bvid", HEADERS)
+        val d = o.optJSONObject("data") ?: throw RuntimeException(o.optString("message").ifBlank { "视频不可看" })
+        val stat = d.optJSONObject("stat") ?: JSONObject()
         val v = BVideo(
             bvid = bvid, aid = d.optLong("aid"), cid = d.optLong("cid"), title = d.optString("title"),
             cover = d.optString("pic").replace("http://", "https://"), owner = d.optJSONObject("owner")?.optString("name") ?: "",
             view = stat.optLong("view"), duration = d.optInt("duration"),
         )
         return BDetail(v, d.optString("desc"), stat.optLong("like"), stat.optLong("coin"), stat.optLong("favorite"), stat.optLong("reply"), d.optLong("pubdate"))
-    }
-
-    /** 返回 MP4 直链（登录后清晰度更高）。 */
-    suspend fun playUrl(bvid: String, cid: Long): String {
-        val loggedIn = Http.cookie("https://www.bilibili.com", "SESSDATA") != null
-        val url = signed(
-            "https://api.bilibili.com/x/player/wbi/playurl",
-            mapOf("bvid" to bvid, "cid" to cid, "qn" to if (loggedIn) 80 else 64, "fnval" to 1, "fnver" to 0, "fourk" to 0, "platform" to "html5", "high_quality" to 1),
-        )
-        val d = Http.getJson(url, HEADERS).getJSONObject("data")
-        return d.getJSONArray("durl").getJSONObject(0).getString("url")
     }
 
     suspend fun replies(aid: Long, pn: Int): List<BReply> {
@@ -223,25 +218,27 @@ data class BFolder(val id: Long, val title: String, val faved: Boolean)
 
 /** 播放器相关：画质、字幕、弹幕、三连。接口参考 PiliPlus / bilibili-API-collect。 */
 object BiliPlayer {
+    private const val MP4_MAX_QN = 80
+    fun mp4Qualities(qs: List<BQuality>) = qs.filter { it.qn <= MP4_MAX_QN }
+
     private val H get() = BiliApi.playHeaders
     private fun csrf() = Http.cookie("https://www.bilibili.com", "bili_jct")
     fun loggedIn() = Http.cookie("https://www.bilibili.com", "SESSDATA") != null
 
     suspend fun play(bvid: String, cid: Long, qn: Int): BPlay {
-        val url = BiliApi.signedUrl(
+        val o = BiliApi.signedJson(
             "https://api.bilibili.com/x/player/wbi/playurl",
-            mapOf("bvid" to bvid, "cid" to cid, "qn" to qn, "fnval" to 1, "fnver" to 0, "fourk" to 1, "platform" to "html5", "high_quality" to 1),
+            mapOf("bvid" to bvid, "cid" to cid, "qn" to qn.coerceAtMost(MP4_MAX_QN), "fnval" to 1, "fnver" to 0, "fourk" to 0, "platform" to "html5", "high_quality" to 1),
         )
-        val d = Http.getJson(url, H).getJSONObject("data")
+        val d = o.optJSONObject("data") ?: throw RuntimeException(o.optString("message", "播放地址获取失败"))
         val aq = d.optJSONArray("accept_quality")
         val ad = d.optJSONArray("accept_description")
-        val qs = if (aq != null) (0 until aq.length()).map { BQuality(aq.getInt(it), ad?.optString(it) ?: aq.getInt(it).toString()) } else emptyList()
+        val qs = mp4Qualities(if (aq != null) (0 until aq.length()).map { BQuality(aq.getInt(it), ad?.optString(it) ?: aq.getInt(it).toString()) } else emptyList())
         return BPlay(d.getJSONArray("durl").getJSONObject(0).getString("url"), d.optInt("quality", qn), qs)
     }
 
     suspend fun subtitles(bvid: String, cid: Long): List<BSubtitle> {
-        val url = BiliApi.signedUrl("https://api.bilibili.com/x/player/wbi/v2", mapOf("bvid" to bvid, "cid" to cid))
-        val arr = Http.getJson(url, H).optJSONObject("data")?.optJSONObject("subtitle")?.optJSONArray("subtitles") ?: return emptyList()
+        val arr = BiliApi.signedJson("https://api.bilibili.com/x/player/wbi/v2", mapOf("bvid" to bvid, "cid" to cid)).optJSONObject("data")?.optJSONObject("subtitle")?.optJSONArray("subtitles") ?: return emptyList()
         return (0 until arr.length()).map { arr.getJSONObject(it) }.mapNotNull {
             val u = it.optString("subtitle_url")
             if (u.isBlank()) null else BSubtitle(it.optString("lan_doc", "字幕"), if (u.startsWith("//")) "https:$u" else u)

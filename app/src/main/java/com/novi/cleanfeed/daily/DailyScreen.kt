@@ -50,9 +50,17 @@ import kotlinx.coroutines.launch
 @Composable
 fun DailyScreen() {
     val scope = rememberCoroutineScope()
+    val ctx = androidx.compose.ui.platform.LocalContext.current
     var refreshing by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Daily.ensure() }
-    Refreshable(refreshing, { scope.launch { refreshing = true; Daily.build(); refreshing = false } }) {
+    Refreshable(refreshing, {
+        scope.launch {
+            refreshing = true
+            try { Daily.refresh().join() } finally { refreshing = false }
+            val err = Daily.error
+            if (err != null && Daily.picks.isNotEmpty()) android.widget.Toast.makeText(ctx, "刷新失败：$err", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }) {
         LazyColumn(
             contentPadding = PaddingValues(start = 14.dp, end = 14.dp, top = 12.dp, bottom = 120.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -71,8 +79,8 @@ fun DailyScreen() {
             item {
                 when {
                     Daily.loading && !refreshing && Daily.picks.isEmpty() -> Skeleton()
-                    Daily.error != null && Daily.picks.isEmpty() -> ErrorBox(Daily.error!!, { scope.launch { Daily.build() } })
-                    Daily.picks.isNotEmpty() -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                    Daily.error != null && Daily.picks.isEmpty() -> ErrorBox(Daily.error!!, { Daily.refresh() })
+                    Daily.picks.isNotEmpty() || (Daily.day.isNotEmpty() && !Daily.loading) -> Column(Modifier.fillMaxWidth().padding(vertical = 24.dp), horizontalAlignment = Alignment.CenterHorizontally) {
                         Text("今天就这些", color = Sub, fontSize = 14.sp)
                     }
                 }
