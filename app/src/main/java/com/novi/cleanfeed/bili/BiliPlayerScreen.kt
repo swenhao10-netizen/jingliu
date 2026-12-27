@@ -150,8 +150,12 @@ fun BiliVideoScreen(v0: BVideo) {
     }
     fun toast(s: String) = Toast.makeText(ctx, s, Toast.LENGTH_SHORT).show()
 
-    DisposableEffect(Unit) {
+    val lifecycle = androidx.lifecycle.compose.LocalLifecycleOwner.current.lifecycle
+    DisposableEffect(lifecycle) {
+        val obs = androidx.lifecycle.LifecycleEventObserver { _, e -> if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) player.pause() }
+        lifecycle.addObserver(obs)
         onDispose {
+            lifecycle.removeObserver(obs)
             player.release()
             activity.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
             WindowInsetsControllerCompat(activity.window, activity.window.decorView).show(WindowInsetsCompat.Type.systemBars())
@@ -175,7 +179,7 @@ fun BiliVideoScreen(v0: BVideo) {
         val d = detail ?: return
         if (rLoading) return
         rLoading = true
-        try { rPage++; replies.addAll(BiliApi.replies(d.video.aid, rPage)) } catch (_: Exception) { } finally { rLoading = false }
+        try { replies.addAll(BiliApi.replies(d.video.aid, rPage + 1)); rPage++ } catch (_: Exception) { } finally { rLoading = false }
     }
 
     suspend fun switchQn(qn: Int) {
@@ -218,7 +222,7 @@ fun BiliVideoScreen(v0: BVideo) {
     // 每帧同步播放进度（弹幕、字幕用）
     LaunchedEffect(Unit) {
         while (true) {
-            withFrameNanos { }
+            if (player.isPlaying) withFrameNanos { } else delay(250)
             posMs.longValue = player.currentPosition
         }
     }
